@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arbiter — Terminal Assíncrono com Arbitragem de Concorrência</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #121826;
+      --surface-2: #192235;
+      --border: #26324a;
+      --text: #e6edf7;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --red: #f87171;
+      --amber: #fbbf24;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at top right, #162238 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.6;
+      padding: 0 1.25rem 4rem;
+    }
+    .container { max-width: 1020px; margin: 0 auto; }
+    header {
+      padding: 4rem 0 2.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .badge {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 0.25rem 0.7rem;
+      border-radius: 999px;
+      margin-bottom: 1rem;
+    }
+    h1 {
+      font-size: clamp(2.1rem, 4vw, 3.1rem);
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      margin-bottom: 1rem;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 1.12rem;
+      max-width: 720px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 1rem;
+      margin: 2.25rem 0;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .kpi .val {
+      font-family: var(--mono);
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--green);
+      line-height: 1.2;
+    }
+    .kpi .label {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 0.35rem;
+    }
+    section { margin-top: 3rem; }
+    h2 {
+      font-size: 1.5rem;
+      margin-bottom: 0.75rem;
+      letter-spacing: -0.01em;
+    }
+    p.lead { color: var(--muted); margin-bottom: 1.25rem; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+    .bar-row { margin-bottom: 1rem; }
+    .bar-row:last-child { margin-bottom: 0; }
+    .bar-meta {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      margin-bottom: 0.35rem;
+    }
+    .bar-track {
+      background: var(--surface-2);
+      border-radius: 8px;
+      height: 14px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 8px; }
+    .fill-seq { background: var(--muted); }
+    .fill-arbiter { background: linear-gradient(90deg, var(--accent), var(--green)); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.93rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.8rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .ok { color: var(--green); font-family: var(--mono); font-weight: 600; }
+    .fail { color: var(--red); font-family: var(--mono); font-weight: 600; }
+    .warn { color: var(--amber); font-family: var(--mono); font-weight: 600; }
+    pre {
+      background: #070a10;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.1rem 1.25rem;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.86rem;
+      color: #dbeafe;
+    }
+    .pill-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 1rem;
+    }
+    .pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.2rem;
+    }
+    .pill h3 { font-size: 1rem; margin-bottom: 0.4rem; color: var(--accent); }
+    .pill p { font-size: 0.9rem; color: var(--muted); }
+    footer {
+      margin-top: 4rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.88rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <span class="badge">v0.1.0 · Protótipo Python · Licença MIT</span>
+      <h1>Arbiter</h1>
+      <p class="subtitle">
+        Um runner assíncrono de terminal que executa comandos em <strong>paralelo por padrão</strong>,
+        serializando apenas onde há precedência causal ou conflito de recurso — com plano prévio,
+        isolamento por PTY/process group e governança separada para humanos e agentes de IA via MCP.
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="val">22.59x</div>
+          <div class="label">Mais rápido que <code>./script.sh</code> em lote misto de 600 comandos (3,10s vs 69,97s)</div>
+        </div>
+        <div class="kpi">
+          <div class="val">0.08 ms</div>
+          <div class="label">Gap de transição na aresta de precedência (<code>apt update</code> → <code>apt upgrade</code>)</div>
+        </div>
+        <div class="kpi">
+          <div class="val">0 falhas</div>
+          <div class="label">Integridade total onde paralelismo ingênuo (<code>xargs -P</code>) quebrou ou corrompeu dados</div>
+        </div>
+        <div class="kpi">
+          <div class="val">11 / 11</div>
+          <div class="label">Testes automatizados em <code>pytest</code> validando PTY, <code>killpg</code>, política e MCP</div>
+        </div>
+      </div>
+    </header>
+
+    <section>
+      <h2>1. Stress Test Real: <code>arbiter</code> vs <code>./script.sh</code></h2>
+      <p class="lead">
+        Execução sequencial limpa (sem disputa entre benchmarks) de 600 comandos distribuídos em 150 diretórios aleatórios
+        (4 passos dependentes por diretório, serializados automaticamente dentro de cada diretório e paralelizados entre diretórios com <code>--jobs 32</code>).
+      </p>
+      <div class="card">
+        <div class="bar-row">
+          <div class="bar-meta">
+            <span>Shell tradicional (<code>./script.sh</code>)</span>
+            <span>69.97 s</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill fill-seq" style="width: 100%;"></div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-meta">
+            <span><strong>Arbiter CLI</strong> (<code>arbiter run --yes --jobs 32</code>)</span>
+            <span class="ok">3.10 s (66.87 s economizados)</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill fill-arbiter" style="width: 4.4%;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Matriz de 5 Níveis: Onde o Paralelismo Ingênuo Quebra</h2>
+      <p class="lead">
+        Paralelismo cego (estilo <code>xargs -P</code>) ganha velocidade em leituras puras, mas falha em precedência causal e corrompe arquivos compartilhados.
+        O Arbiter acompanha a velocidade do paralelo ingênuo onde é seguro e preserva a correção onde há conflito.
+      </p>
+      <div class="card" style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Nível</th>
+              <th>Cenário</th>
+              <th>Sequencial</th>
+              <th>Paralelo Ingênuo (P16)</th>
+              <th>Arbiter</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1</strong></td>
+              <td>Leituras independentes (40 jobs)</td>
+              <td>2.58 s · <span class="ok">0 falhas</span></td>
+              <td>0.24 s · <span class="ok">0 falhas</span></td>
+              <td>0.24 s · <span class="ok">0 falhas (10.8x)</span></td>
+            </tr>
+            <tr>
+              <td><strong>2</strong></td>
+              <td>Precedência (<code>cargo build → cargo test</code> + 16 livres)</td>
+              <td>2.08 s · <span class="ok">0 falhas</span></td>
+              <td>0.25 s · <span class="fail">falhas=1 (QUEBROU)</span></td>
+              <td>0.27 s · <span class="ok">0 falhas</span></td>
+            </tr>
+            <tr>
+              <td><strong>3</strong></td>
+              <td>Conflito <em>read-modify-write</em> (15 compartilhadas + 15 livres)</td>
+              <td>1.64 s · <span class="ok">15/15</span></td>
+              <td>0.18 s · <span class="fail">2/15 (CORROMPEU)</span></td>
+              <td>0.69 s · <span class="ok">15/15 íntegro</span></td>
+            </tr>
+            <tr>
+              <td><strong>4</strong></td>
+              <td>Comandos <code>generic</code> desconhecidos (10 sem anotação + 15 livres)</td>
+              <td>—</td>
+              <td>—</td>
+              <td>0.47 s · <span class="ok">10/10 (fs:&lt;cwd&gt;)</span></td>
+            </tr>
+            <tr>
+              <td><strong>5</strong></td>
+              <td>Agente de IA tentando paralelizar recurso crítico (<code>dpkg</code>)</td>
+              <td>—</td>
+              <td>—</td>
+              <td><span class="warn">CRITICAL_RESOURCE_LOCKED</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Exemplo de Plano Gantt (Precedência + Paralelismo)</h2>
+      <p class="lead">
+        No benchmark de fluxo misto (<code>benchmark_gap.py</code>), o Arbiter caiu de <strong>4.017s</strong> para <strong>2.009s</strong> (<code>2.00x</code>),
+        iniciando <code>apt update</code>, <code>cargo test</code> e <code>npm run lint</code> simultaneamente e disparando <code>apt upgrade</code> apenas <strong>0.08 ms</strong> após o término do <code>update</code>.
+      </p>
+      <pre>PLANO · 4 comandos · 3 simultâneos, 1 aguardando
+[00:00 ────────]  [j1] sudo apt update     · apt-lists
+[   ⏳ aguardando] [j2] sudo apt upgrade -y ⚠ precedência: sudo apt update → sudo apt upgrade -y
+[00:00 ────────]  [j3] cargo test          · fs:./target, cpu
+[00:00 ────────]  [j4] npm run lint        · fs:./src</pre>
+    </section>
+
+    <section>
+      <h2>4. Diferenciais de Arquitetura</h2>
+      <div class="pill-grid">
+        <div class="pill">
+          <h3>Inferência Automática</h3>
+          <p>Extrai redirecionamentos (<code>&gt;</code>, <code>&gt;&gt;</code>, <code>&lt;</code>), flags e comandos POSIX para distinguir leitura de escrita sem exigir anotações manuais.</p>
+        </div>
+        <div class="pill">
+          <h3>1 PTY + Process Group</h3>
+          <p>Cada job roda em seu próprio PTY (<code>pty.openpty</code>) e sessão (<code>setsid</code>), com encerramento limpo da árvore inteira via <code>os.killpg</code>.</p>
+        </div>
+        <div class="pill">
+          <h3>Humano vs. Agente (MCP)</h3>
+          <p>Servidor MCP não-interativo (<code>plan_commands</code>, <code>run_batch</code>) com bloqueios <code>PRECEDENCE_LOCKED</code>, <code>CRITICAL_RESOURCE_LOCKED</code> e <code>POLICY_DENIED</code> + trilha JSONL.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>5. Como Testar Localmente</h2>
+      <pre>git clone &lt;repo&gt; &amp;&amp; cd Arbiter
+uv venv .venv &amp;&amp; source .venv/bin/activate
+uv pip install -e ".[dev]"
+
+arbiter plan "sudo apt update" "sudo apt upgrade -y" "cargo test" "npm run lint"
+pytest -v
+python examples/benchmark_matrix.py</pre>
+    </section>
+
+    <footer>
+      <span>Arbiter · Protótipo v0.1.0 (próximo passo: porte do núcleo para Go com <code>mvdan.cc/sh</code> e <code>bubbletea</code>)</span>
+      <span>Licença MIT</span>
+    </footer>
+  </div>
+</body>
+</html>
