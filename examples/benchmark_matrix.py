@@ -14,10 +14,10 @@ import subprocess
 import tempfile
 import time
 
-from async_term.graph import build_graph
-from async_term.mcp_server import run_batch
-from async_term.observer import WriteObserver
-from async_term.scheduler import Scheduler
+from arbiter.graph import build_graph
+from arbiter.mcp_server import run_batch
+from arbiter.observer import WriteObserver
+from arbiter.scheduler import Scheduler
 
 
 def _run_seq(cmds: list[str], cwd: str, env: dict[str, str]) -> tuple[float, int]:

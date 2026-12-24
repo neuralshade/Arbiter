@@ -2,10 +2,10 @@
 
 import pytest
 
-from async_term.audit import AuditLogger
-from async_term.graph import build_graph
-from async_term.mcp_server import plan_commands, run_batch
-from async_term.policy import PolicyEngine, PolicyError, load_policy
+from arbiter.audit import AuditLogger
+from arbiter.graph import build_graph
+from arbiter.mcp_server import plan_commands, run_batch
+from arbiter.policy import PolicyEngine, PolicyError, load_policy
 
 
 def test_agent_cannot_override_precedence_or_critical_or_persist(tmp_path) -> None:

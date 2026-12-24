@@ -1,4 +1,4 @@
-"""Authority policy and TOML profile persistence for async-term."""
+"""Authority policy and TOML profile persistence for Arbiter."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from .resources import DEFAULT_CRITICAL_RESOURCES, ResourceSpec, is_critical_res
 def default_global_profile_path() -> Path:
     xdg = os.environ.get("XDG_CONFIG_HOME")
     base = Path(xdg) if xdg else Path.home() / ".config"
-    return base / "async-term" / "profiles.toml"
+    return base / "arbiter" / "profiles.toml"
 
 
 def default_local_profile_path(cwd: str | None = None) -> Path:

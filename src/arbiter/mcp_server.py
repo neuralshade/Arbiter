@@ -1,4 +1,4 @@
-"""Non-interactive JSON MCP server front-end for async-term."""
+"""Non-interactive JSON MCP server front-end for Arbiter."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from .cli import execute_batch, load_last_run
 from .graph import Actor, ExecutionGraph, build_graph, format_plan
 from .policy import PolicyEngine, PolicyError
 
-mcp = FastMCP("async-term")
+mcp = FastMCP("arbiter")
 
 
 def _serialize_graph(graph: ExecutionGraph) -> dict[str, Any]:

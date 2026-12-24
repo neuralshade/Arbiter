@@ -1,4 +1,4 @@
-"""JSONL audit logging for async-term."""
+"""JSONL audit logging for Arbiter."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import uuid
 def default_audit_path() -> Path:
     xdg_state = os.environ.get("XDG_STATE_HOME")
     base = Path(xdg_state) if xdg_state else Path.home() / ".local" / "state"
-    return base / "async-term" / "audit.jsonl"
+    return base / "arbiter" / "audit.jsonl"
 
 
 class AuditLogger:

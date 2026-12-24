@@ -1,8 +1,8 @@
 """Tests for parser, resource classification, graph construction, and plan formatting."""
 
-from async_term.graph import build_graph, format_plan
-from async_term.parser import parse_command
-from async_term.resources import classify_command
+from arbiter.graph import build_graph, format_plan
+from arbiter.parser import parse_command
+from arbiter.resources import classify_command
 
 
 def test_parse_sudo_env_and_explicit_resources() -> None:

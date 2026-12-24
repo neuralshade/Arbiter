@@ -1,4 +1,4 @@
-# async-term
+# Arbiter
 
 Protótipo de um **Terminal Assíncrono** com arbitragem de concorrência em Python 3.11+ (Linux).
 
@@ -16,22 +16,22 @@ uv pip install -e ".[dev]"
 
 ```bash
 # 1. Apenas inspecionar o plano (não executa)
-async-term plan "sudo apt update" "sudo apt upgrade -y" "cargo test" "npm run lint"
+arbiter plan "sudo apt update" "sudo apt upgrade -y" "cargo test" "npm run lint"
 
 # 2. Planejar, confirmar ambiguidades (se houver) e executar
-async-term run "cargo test" "npm run lint"
+arbiter run "cargo test" "npm run lint"
 
 # 3. Pular confirmação interativa ou ler de arquivo/stdin
-async-term run --yes --jobs 4 --file batch.txt
-printf "echo a --resources=cpu\necho b --resources=cpu\n" | async-term run --yes
+arbiter run --yes --jobs 4 --file batch.txt
+printf "echo a --resources=cpu\necho b --resources=cpu\n" | arbiter run --yes
 
 # 4. Abrir interface TUI (Textual)
-async-term run --tui "cargo test" "npm run lint"
+arbiter run --tui "cargo test" "npm run lint"
 
 # 5. Consultar status, logs de um job e trilha de auditoria
-async-term status
-async-term logs j1
-async-term audit --limit 20
+arbiter status
+arbiter logs j1
+arbiter audit --limit 20
 ```
 
 ## Uso como Servidor MCP (Agentes de IA)
@@ -39,7 +39,7 @@ async-term audit --limit 20
 Inicie o servidor MCP (stdio):
 
 ```bash
-async-term-mcp
+arbiter-mcp
 ```
 
 Ferramentas expostas (JSON não-interativo):
@@ -47,12 +47,12 @@ Ferramentas expostas (JSON não-interativo):
 - `run_batch(commands, decisions?, actor="agent", jobs?, cwd?)` — valida decisões contra a política (`PRECEDENCE_LOCKED`, `CRITICAL_RESOURCE_LOCKED`, `POLICY_DENIED`, `REASON_REQUIRED`), executa e retorna resumo, logs por job e `audit_ids`.
 - `get_status()` — status dos jobs da última execução.
 - `get_logs(job_id)` — linhas de saída do job.
-- `get_audit(limit?)` — últimos registros de `~/.local/state/async-term/audit.jsonl`.
+- `get_audit(limit?)` — últimos registros de `~/.local/state/arbiter/audit.jsonl`.
 
 ### Trecho pronto para `AGENTS.md` / `CLAUDE.md`
 
 ```markdown
-## Execução de comandos com async-term (MCP)
+## Execução de comandos com Arbiter (MCP)
 - Antes de rodar múltiplos comandos via `run_batch`, SEMPRE chame `plan_commands` primeiro para inspecionar arestas de `precedence` e `exclusion`.
 - Nunca tente contornar arestas de `precedence` nem paralelizar recursos críticos (`dpkg`, `apt-lists`).
 - Ao enviar `decisions` em `run_batch`, forneça sempre um `reason` claro e objetivo.
@@ -73,12 +73,12 @@ python examples/demo.py
 
 ## Arquitetura dos módulos
 
-- `src/async_term/parser.py` — `shlex.split`, `VAR=val`, `sudo`, `--resources=...`, fallback `/bin/sh -c`.
-- `src/async_term/resources.py` — classificação por perfil e granularidade de recursos.
-- `src/async_term/graph.py` — construção do grafo, arestas `precedence`/`exclusion`, `topo_sort` e plano Gantt.
-- `src/async_term/scheduler.py` — `asyncio` + `pty.openpty()` + `start_new_session=True` + `os.killpg`.
-- `src/async_term/policy.py` — leitura/escrita TOML (`~/.config/async-term/profiles.toml` e `./async.toml`) e regras de autoridade.
-- `src/async_term/audit.py` — log JSONL em `~/.local/state/async-term/audit.jsonl`.
-- `src/async_term/observer.py` — snapshot de `mtime_ns`/`size` em `writes` declarados e detecção de colisão.
-- `src/async_term/cli.py` — CLI + TUI (`textual`).
-- `src/async_term/mcp_server.py` — servidor MCP não-interativo.
+- `src/arbiter/parser.py` — `shlex.split`, `VAR=val`, `sudo`, `--resources=...`, fallback `/bin/sh -c`.
+- `src/arbiter/resources.py` — classificação por perfil, inferência automática de caminhos/redirecionamentos e granularidade de recursos.
+- `src/arbiter/graph.py` — construção do grafo, arestas `precedence`/`exclusion`, `topo_sort` e plano Gantt.
+- `src/arbiter/scheduler.py` — `asyncio` + `pty.openpty()` + `start_new_session=True` + `os.killpg`.
+- `src/arbiter/policy.py` — leitura/escrita TOML (`~/.config/arbiter/profiles.toml` e `./async.toml`) e regras de autoridade.
+- `src/arbiter/audit.py` — log JSONL em `~/.local/state/arbiter/audit.jsonl`.
+- `src/arbiter/observer.py` — snapshot de `mtime_ns`/`size` em `writes` declarados e detecção de colisão.
+- `src/arbiter/cli.py` — CLI + TUI (`textual`).
+- `src/arbiter/mcp_server.py` — servidor MCP não-interativo.

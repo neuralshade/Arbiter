@@ -8,12 +8,12 @@ import os
 from pathlib import Path
 import tempfile
 
-from async_term.audit import AuditLogger
-from async_term.cli import prompt_ambiguous_edges
-from async_term.graph import build_graph, format_plan
-from async_term.mcp_server import run_batch
-from async_term.policy import PolicyEngine, load_policy
-from async_term.scheduler import Scheduler
+from arbiter.audit import AuditLogger
+from arbiter.cli import prompt_ambiguous_edges
+from arbiter.graph import build_graph, format_plan
+from arbiter.mcp_server import run_batch
+from arbiter.policy import PolicyEngine, load_policy
+from arbiter.scheduler import Scheduler
 
 
 async def main() -> None:

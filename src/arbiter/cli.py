@@ -1,4 +1,4 @@
-"""CLI and optional Textual TUI front-end for async-term."""
+"""CLI and optional Textual TUI front-end for Arbiter."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from .scheduler import JobResult, JobStatus, Scheduler
 def _state_dir() -> Path:
     xdg_state = os.environ.get("XDG_STATE_HOME")
     base = Path(xdg_state) if xdg_state else Path.home() / ".local" / "state"
-    return base / "async-term"
+    return base / "arbiter"
 
 
 def save_last_run(
@@ -306,7 +306,7 @@ async def execute_batch(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="async-term",
+        prog="arbiter",
         description="Asynchronous terminal runner with concurrency arbitration",
     )
     sub = parser.add_subparsers(dest="subcommand", required=True)

@@ -13,8 +13,8 @@ from pathlib import Path
 import tempfile
 import time
 
-from async_term.graph import build_graph, format_plan
-from async_term.scheduler import Scheduler
+from arbiter.graph import build_graph, format_plan
+from arbiter.scheduler import Scheduler
 
 
 def _make_mock_bin(bin_dir: Path) -> dict[str, str]:

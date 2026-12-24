@@ -6,9 +6,9 @@ import time
 
 import pytest
 
-from async_term.graph import build_graph
-from async_term.observer import WriteObserver
-from async_term.scheduler import Scheduler
+from arbiter.graph import build_graph
+from arbiter.observer import WriteObserver
+from arbiter.scheduler import Scheduler
 
 
 @pytest.mark.asyncio

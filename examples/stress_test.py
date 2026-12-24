@@ -85,14 +85,14 @@ def main() -> None:
     )
     print(f"Arquivos gerados:\n  - {batch_file}\n  - {script_file}")
 
-    async_term_bin = Path(sys.executable).parent / "async-term"
-    if not async_term_bin.exists():
-        async_term_bin = Path("async-term")
+    arbiter_bin = Path(sys.executable).parent / "arbiter"
+    if not arbiter_bin.exists():
+        arbiter_bin = Path("arbiter")
 
-    print(f"\n[1/2] Executando via CLI: {async_term_bin} run --yes --jobs {args.jobs} --file {batch_file}")
+    print(f"\n[1/2] Executando via CLI: {arbiter_bin} run --yes --jobs {args.jobs} --file {batch_file}")
     t0 = time.monotonic()
     proc = subprocess.run(
-        [str(async_term_bin), "run", "--yes", "--jobs", str(args.jobs), "--file", str(batch_file)],
+        [str(arbiter_bin), "run", "--yes", "--jobs", str(args.jobs), "--file", str(batch_file)],
         cwd=str(tmp),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
