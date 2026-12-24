@@ -85,3 +85,44 @@ def test_exclusion_edges_for_shared_explicit_resource(tmp_path) -> None:
 
     plan_txt = format_plan(g)
     assert "aresta(s) de exclusão não classificada(s)" in plan_txt
+
+
+def test_automatic_path_and_rw_inference_without_annotations(tmp_path) -> None:
+    cwd = str(tmp_path)
+
+    # 1. Read-read on same file -> parallel (0 edges)
+    g_rr = build_graph(["cat data.txt", "sha256sum data.txt"], cwd=cwd)
+    assert g_rr.edges == []
+
+    # 2. Read vs shell redirection write on same file -> exclusion edge
+    g_rw = build_graph(["cat data.txt", "echo hi >> data.txt"], cwd=cwd)
+    assert len(g_rw.edges) == 1
+    assert g_rw.edges[0].kind == "exclusion"
+    assert f"fs:{tmp_path / 'data.txt'}" in g_rw.edges[0].shared_resources
+
+    # 3. Distinct redirection writes in same cwd -> parallel (0 edges)
+    g_dw = build_graph(["echo a > out1.txt", "echo b > out2.txt"], cwd=cwd)
+    assert g_dw.edges == []
+
+    # 4. --input shared + --output distinct -> parallel (0 edges)
+    g_flags = build_graph(
+        [
+            "python3 proc.py --input shared.csv --output out1.json",
+            "python3 proc.py --input shared.csv --output out2.json",
+        ],
+        cwd=cwd,
+    )
+    assert g_flags.edges == []
+
+    # 5. sed -i vs cat on same file -> exclusion edge
+    g_sed = build_graph(["sed -i s/a/b/ app.conf", "cat app.conf"], cwd=cwd)
+    assert len(g_sed.edges) == 1
+    assert f"fs:{tmp_path / 'app.conf'}" in g_sed.edges[0].shared_resources
+
+    # 6. Explicit r:fs: vs w:fs:
+    g_exp = build_graph(
+        ["cmd1 --resources=r:fs:./x.txt", "cmd2 --resources=r:fs:./x.txt"],
+        cwd=cwd,
+    )
+    assert g_exp.edges == []
+

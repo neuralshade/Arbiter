@@ -25,8 +25,42 @@ class ParsedCommand:
     primary_bin: str = ""
     args: list[str] = field(default_factory=list)
     explicit_resources: list[str] | None = None
+    redirect_reads: list[str] = field(default_factory=list)
+    redirect_writes: list[str] = field(default_factory=list)
     uses_shell: bool = False
     is_sudo: bool = False
+
+
+def _extract_redirections(raw: str) -> tuple[list[str], list[str]]:
+    """Extract shell redirection targets (> / >> / <) without executing the shell."""
+    reads: list[str] = []
+    writes: list[str] = []
+    try:
+        lex = shlex.shlex(raw, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        tokens = list(lex)
+    except ValueError:
+        return reads, writes
+
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in (">", ">>", "1>", "1>>", "2>", "2>>", "&>", "&>>"):
+            if i + 1 < len(tokens):
+                target = tokens[i + 1]
+                if target != "/dev/null":
+                    writes.append(target)
+                i += 2
+                continue
+        elif tok in ("<", "0<"):
+            if i + 1 < len(tokens):
+                src = tokens[i + 1]
+                if src != "/dev/null":
+                    reads.append(src)
+                i += 2
+                continue
+        i += 1
+    return reads, writes
 
 
 def _has_shell_syntax(raw: str, tokens: list[str]) -> bool:
@@ -97,6 +131,7 @@ def parse_command(raw: str) -> ParsedCommand:
 
     cmd_tokens = cleaned_tokens[idx:]
     uses_shell = _has_shell_syntax(stripped, cmd_tokens)
+    redirect_reads, redirect_writes = _extract_redirections(stripped) if uses_shell else ([], [])
 
     # Determine primary binary & args for classification (unwrap sudo if present)
     classify_tokens = list(cmd_tokens)
@@ -134,6 +169,8 @@ def parse_command(raw: str) -> ParsedCommand:
         primary_bin=primary_bin,
         args=args,
         explicit_resources=explicit_resources,
+        redirect_reads=redirect_reads,
+        redirect_writes=redirect_writes,
         uses_shell=uses_shell,
         is_sudo=is_sudo,
     )
