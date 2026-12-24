@@ -3,6 +3,7 @@ name = "async-term"
 version = "0.1.0"
 description = "Asynchronous terminal runner with concurrency arbitration, plan-then-run, and dual CLI/MCP front-ends"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
     "mcp>=1.0.0",
