@@ -1,0 +1,20 @@
+# Exemplo de configuração de projeto para async-term (./async.toml)
+
+[resources.dpkg]
+mode = "serial"
+critical = true
+
+[resources.apt-lists]
+mode = "serial"
+critical = true
+
+[[allow]]
+pair = ["npm run lint", "cargo test"]
+decided_by = "human"
+reason = "diretórios e caches distintos"
+
+[[deny]]
+pair = ["apt update", "apt upgrade"]
+kind = "precedence"
+decided_by = "human"
+reason = "upgrade depende da lista atualizada pelo update"
