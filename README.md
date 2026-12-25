@@ -11,7 +11,9 @@ curl -fsSL https://raw.githubusercontent.com/neuralshade/Arbiter/main/install.sh
 
 [GitHub](https://github.com/neuralshade/Arbiter) · [Contato (Issues)](https://github.com/neuralshade/Arbiter/issues) · [Licença MIT](LICENSE)
 
-## Benchmarks
+## Benchmarks comparativos
+
+Os tempos abaixo foram publicados antes da migração para Rust. O [site](site/index.html) traz medições posteriores em Rust com o perfil `release`.
 
 Comparação em tempo real entre execução sequencial (`./script.sh`), paralelismo ingênuo (`xargs -P16`) e o **Arbiter**, em testes rodados em sequência isolada. Escala normalizada por cenário — menor é melhor.
 
@@ -70,6 +72,16 @@ PLAN · 4 commands · 3 simultaneous, 1 waiting
 - **Fallback `generic`:** 10 scripts desconhecidos sem anotação protegidos em `0.47 s` (`10/10` intactos).
 - **Inferência automática:** 2.000 comandos sem `--resources` separaram 1.950 livres e serializaram só os 50 de `shared.log`.
 - **Política MCP (agente):** tentativa de paralelizar `dpkg` retornou `CRITICAL_RESOURCE_LOCKED`.
+
+## Benchmark interno de planejamento
+
+O [benchmark do grafo](benches/graph_planning.rs) mede o custo de cada etapa do planejamento dentro do Arbiter. Os sete cenários usam comandos sintéticos e recursos explícitos, sem executar os comandos nem comparar programas externos.
+
+```bash
+cargo bench --bench graph_planning -- --repeat 3 > graph.csv
+```
+
+O CSV contém uma linha por cenário e repetição, com tempos em microssegundos e pico de memória em KiB no Linux. A formatação do plano inclui uma nova ordenação topológica. A coluna `audit_scan_us` mede apenas a busca das arestas de cada comando.
 
 ## Instalação (desenvolvimento, a partir do código-fonte)
 
