@@ -186,6 +186,7 @@
     .tabs {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: 1.25rem;
       font-family: var(--mono);
       font-size: 0.78rem;
@@ -195,6 +196,27 @@
     }
     .tabs a { color: var(--muted); text-decoration: none; }
     .tabs a:hover { color: var(--ink); text-decoration: underline; }
+    .lang-toggle {
+      margin-left: auto;
+      display: inline-flex;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      overflow: hidden;
+      background: var(--paper);
+    }
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      padding: 0.28rem 0.55rem;
+      cursor: pointer;
+    }
+    .lang-btn:hover { color: var(--ink); background: #efede6; }
+    .lang-btn.active { background: var(--ink); color: var(--paper); }
 
     .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
     .btn {
@@ -217,13 +239,17 @@
   <div class="wrap">
     <header>
       <nav class="tabs">
-        <a href="#install">Install</a>
+        <a href="#install" data-i18n="nav_install">Install</a>
         <a href="https://github.com/neuralshade/Arbiter" target="_blank" rel="noopener">GitHub</a>
-        <a href="#contact">Contact</a>
+        <a href="#contact" data-i18n="nav_contact">Contact</a>
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="pt-BR">PT-BR</button>
+        </div>
       </nav>
-      <div class="eyebrow">Arbiter · Benchmark Technical Note · Linux / Rust</div>
-      <h1>Arbiter — async terminal with concurrency arbitration.</h1>
-      <p class="lead">
+      <div class="eyebrow" data-i18n="eyebrow">Arbiter · Benchmark Technical Note · Linux / Rust</div>
+      <h1 data-i18n="hero_title">Arbiter — async terminal with concurrency arbitration.</h1>
+      <p class="lead" data-i18n-html="hero_lead">
         Runs multiple commands in parallel by default, serializing only where causal
         precedence or a resource conflict requires it. Below, a real-time comparison between
         sequential execution (<code>./script.sh</code>), blind parallelism (<code>xargs -P</code>),
@@ -232,16 +258,16 @@
     </header>
 
     <div class="legend">
-      <span><i class="dot" style="background: var(--seq);"></i><span>Sequential (<code>script.sh</code>)</span></span>
-      <span><i class="dot" style="background: var(--naive);"></i><span>Naive parallel (<code>P16</code>)</span></span>
-      <span><i class="dot" style="background: var(--naive-bad);"></i><span>Naive parallel (failed / corrupted)</span></span>
+      <span><i class="dot" style="background: var(--seq);"></i><span data-i18n-html="leg_seq">Sequential (<code>script.sh</code>)</span></span>
+      <span><i class="dot" style="background: var(--naive);"></i><span data-i18n-html="leg_naive">Naive parallel (<code>P16</code>)</span></span>
+      <span><i class="dot" style="background: var(--naive-bad);"></i><span data-i18n="leg_bad">Naive parallel (failed / corrupted)</span></span>
       <span><i class="dot" style="background: var(--arbiter);"></i><span>Arbiter</span></span>
     </div>
 
     <!-- Chart 1: Stress Test 600 commands -->
     <div class="chart-card">
-      <div class="chart-title">Batch of 600 commands across 150 random directories</div>
-      <div class="chart-sub">4 dependent steps per directory (serial within the same directory, parallel across directories · <code>--jobs 32</code>)</div>
+      <div class="chart-title" data-i18n="c1_title">Batch of 600 commands across 150 random directories</div>
+      <div class="chart-sub" data-i18n-html="c1_sub">4 dependent steps per directory (serial within the same directory, parallel across directories · <code>--jobs 32</code>)</div>
 
       <div class="bar-line">
         <span class="bar-name">./script.sh</span>
@@ -257,21 +283,21 @@
 
     <!-- Chart 2: 5-Level Matrix + Gap -->
     <div class="chart-card">
-      <div class="chart-title">Time per test in the scenario matrix (lower is better)</div>
-      <div class="chart-sub">Scale normalized per scenario to compare speed vs. result integrity</div>
+      <div class="chart-title" data-i18n="c2_title">Time per test in the scenario matrix (lower is better)</div>
+      <div class="chart-sub" data-i18n="c2_sub">Scale normalized per scenario to compare speed vs. result integrity</div>
 
       <div class="group">
         <div class="group-label">
-          <span>Level 1 · 40 independent reads</span>
-          <small>no resource conflict</small>
+          <span data-i18n="l1_title">Level 1 · 40 independent reads</span>
+          <small data-i18n="l1_sub">no resource conflict</small>
         </div>
         <div class="bar-line">
-          <span class="bar-name">sequential</span>
+          <span class="bar-name" data-i18n="lbl_seq">sequential</span>
           <div class="track"><div class="fill" style="width: 100%; background: var(--seq);"></div></div>
           <span class="bar-val">2.18 s · OK</span>
         </div>
         <div class="bar-line">
-          <span class="bar-name">naive P16</span>
+          <span class="bar-name" data-i18n="lbl_naive">naive P16</span>
           <div class="track"><div class="fill" style="width: 7.8%; background: var(--naive);"></div></div>
           <span class="bar-val">0.17 s · OK</span>
         </div>
@@ -284,18 +310,18 @@
 
       <div class="group">
         <div class="group-label">
-          <span>Level 2 · Precedence (<code>cargo build → cargo test</code> + 16 free)</span>
-          <small>causal order required</small>
+          <span data-i18n-html="l2_title">Level 2 · Precedence (<code>cargo build → cargo test</code> + 16 free)</span>
+          <small data-i18n="l2_sub">causal order required</small>
         </div>
         <div class="bar-line">
-          <span class="bar-name">sequential</span>
+          <span class="bar-name" data-i18n="lbl_seq">sequential</span>
           <div class="track"><div class="fill" style="width: 100%; background: var(--seq);"></div></div>
           <span class="bar-val">1.88 s · OK</span>
         </div>
         <div class="bar-line">
-          <span class="bar-name">naive P16</span>
+          <span class="bar-name" data-i18n="lbl_naive">naive P16</span>
           <div class="track"><div class="fill" style="width: 11.2%; background: var(--naive-bad);"></div></div>
-          <span class="bar-val tag-bad">0.21 s · BROKE</span>
+          <span class="bar-val tag-bad" data-i18n="l2_broke">0.21 s · BROKE</span>
         </div>
         <div class="bar-line">
           <span class="bar-name">arbiter</span>
@@ -306,16 +332,16 @@
 
       <div class="group">
         <div class="group-label">
-          <span>Level 3 · Write conflict (15 to same file + 15 free)</span>
-          <small>expected: counter = 15/15</small>
+          <span data-i18n="l3_title">Level 3 · Write conflict (15 to same file + 15 free)</span>
+          <small data-i18n="l3_sub">expected: counter = 15/15</small>
         </div>
         <div class="bar-line">
-          <span class="bar-name">sequential</span>
+          <span class="bar-name" data-i18n="lbl_seq">sequential</span>
           <div class="track"><div class="fill" style="width: 100%; background: var(--seq);"></div></div>
           <span class="bar-val">1.22 s · 15/15</span>
         </div>
         <div class="bar-line">
-          <span class="bar-name">naive P16</span>
+          <span class="bar-name" data-i18n="lbl_naive">naive P16</span>
           <div class="track"><div class="fill" style="width: 9.0%; background: var(--naive-bad);"></div></div>
           <span class="bar-val tag-bad">0.11 s · 3/15</span>
         </div>
@@ -328,11 +354,11 @@
 
       <div class="group">
         <div class="group-label">
-          <span>Mixed flow · <code>apt update → apt upgrade</code> + <code>cargo test</code> + <code>npm run lint</code></span>
-          <small>transition gap: 0.15 ms</small>
+          <span data-i18n-html="mix_title">Mixed flow · <code>apt update → apt upgrade</code> + <code>cargo test</code> + <code>npm run lint</code></span>
+          <small data-i18n="mix_sub">transition gap: 0.15 ms</small>
         </div>
         <div class="bar-line">
-          <span class="bar-name">sequential</span>
+          <span class="bar-name" data-i18n="lbl_seq">sequential</span>
           <div class="track"><div class="fill" style="width: 100%; background: var(--seq);"></div></div>
           <span class="bar-val">4.02 s</span>
         </div>
@@ -346,9 +372,9 @@
 
     <div class="two-col">
       <div class="chart-card" style="margin-bottom: 0;">
-        <div class="chart-title">Plan before execution</div>
-        <div class="chart-sub">Real output from the <code>arbiter plan</code> command</div>
-        <pre>PLAN · 4 commands · 3 simultaneous, 1 waiting
+        <div class="chart-title" data-i18n="plan_title">Plan before execution</div>
+        <div class="chart-sub" data-i18n-html="plan_sub">Real output from the <code>arbiter plan</code> command</div>
+        <pre data-i18n="plan_pre">PLAN · 4 commands · 3 simultaneous, 1 waiting
 [00:00 ────] [j1] sudo apt update    · apt-lists
 [ ⏳ wait  ] [j2] sudo apt upgrade   ⚠ precedence
 [00:00 ────] [j3] cargo test         · fs:./target
@@ -356,41 +382,158 @@
       </div>
 
       <div class="chart-card" style="margin-bottom: 0;">
-        <div class="chart-title">Validated protections (Levels 4 and 5)</div>
-        <div class="chart-sub">Automatic rules with no manual intervention</div>
+        <div class="chart-title" data-i18n="prot_title">Validated protections (Levels 4 and 5)</div>
+        <div class="chart-sub" data-i18n="prot_sub">Automatic rules with no manual intervention</div>
         <ul class="notes">
-          <li><strong><code>generic</code> fallback:</strong> 10 unknown scripts with no annotation protected in <code>0.47 s</code> (<code>10/10</code> intact).</li>
-          <li><strong>Automatic inference:</strong> 2,000 commands without <code>--resources</code> separated 1,950 free ones and serialized only the 50 targeting <code>shared.log</code>.</li>
-          <li><strong>MCP policy (agent):</strong> an attempt to parallelize <code>dpkg</code> returned <code>CRITICAL_RESOURCE_LOCKED</code>.</li>
+          <li data-i18n-html="prot_1"><strong><code>generic</code> fallback:</strong> 10 unknown scripts with no annotation protected in <code>0.31 s</code> (<code>10/10</code> intact).</li>
+          <li data-i18n-html="prot_2"><strong>Automatic inference:</strong> 2,000 commands without <code>--resources</code> separated 1,950 free ones and serialized only the 50 targeting <code>shared.log</code>.</li>
+          <li data-i18n-html="prot_3"><strong>MCP policy (agent):</strong> an attempt to parallelize <code>dpkg</code> returned <code>CRITICAL_RESOURCE_LOCKED</code>.</li>
         </ul>
       </div>
     </div>
 
     <section id="install" class="chart-card" style="margin-top: 1.5rem;">
-      <div class="chart-title">Install</div>
-      <div class="chart-sub">Run this command in your terminal:</div>
+      <div class="chart-title" data-i18n="inst_title">Install</div>
+      <div class="chart-sub" data-i18n="inst_sub">Run this command in your terminal:</div>
       <pre><code>curl -fsSL https://raw.githubusercontent.com/neuralshade/Arbiter/main/install.sh | bash</code></pre>
-      <p class="chart-sub" style="margin: 0.75rem 0 0;">Requires Linux and Rust (Cargo).</p>
+      <p class="chart-sub" style="margin: 0.75rem 0 0;" data-i18n="inst_req">Requires Linux and Rust (Cargo).</p>
       <div class="actions">
-        <a class="btn" href="https://github.com/neuralshade/Arbiter" target="_blank" rel="noopener">GitHub repository</a>
-        <a class="btn secondary" href="#contact">Contact</a>
+        <a class="btn" href="https://github.com/neuralshade/Arbiter" target="_blank" rel="noopener" data-i18n="btn_repo">GitHub repository</a>
+        <a class="btn secondary" href="#contact" data-i18n="nav_contact">Contact</a>
       </div>
     </section>
 
     <section id="contact" class="chart-card">
-      <div class="chart-title">Contact</div>
-      <div class="chart-sub" style="margin-bottom: 0;">
+      <div class="chart-title" data-i18n="cont_title">Contact</div>
+      <div class="chart-sub" style="margin-bottom: 0;" data-i18n="cont_sub">
         Questions, bug reports or feature requests — open an issue on GitHub.
       </div>
       <div class="actions">
-        <a class="btn" href="https://github.com/neuralshade/Arbiter/issues" target="_blank" rel="noopener">Open an issue</a>
-        <a class="btn secondary" href="https://github.com/neuralshade/Arbiter" target="_blank" rel="noopener">GitHub repository</a>
+        <a class="btn" href="https://github.com/neuralshade/Arbiter/issues" target="_blank" rel="noopener" data-i18n="btn_issue">Open an issue</a>
+        <a class="btn secondary" href="https://github.com/neuralshade/Arbiter" target="_blank" rel="noopener" data-i18n="btn_repo">GitHub repository</a>
       </div>
     </section>
 
     <footer>
-      <span>Arbiter · MIT License</span>
+      <span data-i18n="footer_txt">Arbiter · MIT License</span>
     </footer>
   </div>
+
+  <script>
+    (function () {
+      const i18n = {
+        en: {
+          page_title: "Arbiter — Async terminal with concurrency arbitration",
+          nav_install: "Install",
+          nav_contact: "Contact",
+          eyebrow: "Arbiter · Benchmark Technical Note · Linux / Rust",
+          hero_title: "Arbiter — async terminal with concurrency arbitration.",
+          hero_lead: 'Runs multiple commands in parallel by default, serializing only where causal precedence or a resource conflict requires it. Below, a real-time comparison between sequential execution (<code>./script.sh</code>), blind parallelism (<code>xargs -P</code>), and <strong>Arbiter</strong> in tests run in isolated sequence.',
+          leg_seq: 'Sequential (<code>script.sh</code>)',
+          leg_naive: 'Naive parallel (<code>P16</code>)',
+          leg_bad: "Naive parallel (failed / corrupted)",
+          c1_title: "Batch of 600 commands across 150 random directories",
+          c1_sub: '4 dependent steps per directory (serial within the same directory, parallel across directories · <code>--jobs 32</code>)',
+          c2_title: "Time per test in the scenario matrix (lower is better)",
+          c2_sub: "Scale normalized per scenario to compare speed vs. result integrity",
+          l1_title: "Level 1 · 40 independent reads",
+          l1_sub: "no resource conflict",
+          lbl_seq: "sequential",
+          lbl_naive: "naive P16",
+          l2_title: 'Level 2 · Precedence (<code>cargo build → cargo test</code> + 16 free)',
+          l2_sub: "causal order required",
+          l2_broke: "0.21 s · BROKE",
+          l3_title: "Level 3 · Write conflict (15 to same file + 15 free)",
+          l3_sub: "expected: counter = 15/15",
+          mix_title: 'Mixed flow · <code>apt update → apt upgrade</code> + <code>cargo test</code> + <code>npm run lint</code>',
+          mix_sub: "transition gap: 0.15 ms",
+          plan_title: "Plan before execution",
+          plan_sub: 'Real output from the <code>arbiter plan</code> command',
+          plan_pre: "PLAN · 4 commands · 3 simultaneous, 1 waiting\n[00:00 ────] [j1] sudo apt update    · apt-lists\n[ ⏳ wait  ] [j2] sudo apt upgrade   ⚠ precedence\n[00:00 ────] [j3] cargo test         · fs:./target\n[00:00 ────] [j4] npm run lint       · fs:./src",
+          prot_title: "Validated protections (Levels 4 and 5)",
+          prot_sub: "Automatic rules with no manual intervention",
+          prot_1: '<strong><code>generic</code> fallback:</strong> 10 unknown scripts with no annotation protected in <code>0.31 s</code> (<code>10/10</code> intact).',
+          prot_2: '<strong>Automatic inference:</strong> 2,000 commands without <code>--resources</code> separated 1,950 free ones and serialized only the 50 targeting <code>shared.log</code>.',
+          prot_3: '<strong>MCP policy (agent):</strong> an attempt to parallelize <code>dpkg</code> returned <code>CRITICAL_RESOURCE_LOCKED</code>.',
+          inst_title: "Install",
+          inst_sub: "Run this command in your terminal:",
+          inst_req: "Requires Linux and Rust (Cargo).",
+          btn_repo: "GitHub repository",
+          cont_title: "Contact",
+          cont_sub: "Questions, bug reports or feature requests — open an issue on GitHub.",
+          btn_issue: "Open an issue",
+          footer_txt: "Arbiter · MIT License"
+        },
+        "pt-BR": {
+          page_title: "Arbiter — Terminal assíncrono com arbitragem de concorrência",
+          nav_install: "Instalar",
+          nav_contact: "Contato",
+          eyebrow: "Arbiter · Nota Técnica de Benchmark · Linux / Rust",
+          hero_title: "Arbiter — terminal assíncrono com arbitragem de concorrência.",
+          hero_lead: 'Executa múltiplos comandos em paralelo por padrão, serializando apenas onde há precedência causal ou conflito de recurso. Abaixo, uma comparação em tempo real entre execução sequencial (<code>./script.sh</code>), paralelismo ingênuo (<code>xargs -P</code>) e o <strong>Arbiter</strong> em testes rodados em sequência isolada.',
+          leg_seq: 'Sequencial (<code>script.sh</code>)',
+          leg_naive: 'Paralelo ingênuo (<code>P16</code>)',
+          leg_bad: "Paralelo ingênuo (falhou / corrompeu)",
+          c1_title: "Lote de 600 comandos em 150 diretórios aleatórios",
+          c1_sub: '4 etapas dependentes por diretório (serial no mesmo diretório, paralelo entre diretórios · <code>--jobs 32</code>)',
+          c2_title: "Tempo por teste na matriz de cenários (menor é melhor)",
+          c2_sub: "Escala normalizada por cenário para comparar velocidade vs. integridade do resultado",
+          l1_title: "Nível 1 · 40 leituras independentes",
+          l1_sub: "sem conflito de recurso",
+          lbl_seq: "sequencial",
+          lbl_naive: "ingênuo P16",
+          l2_title: 'Nível 2 · Precedência (<code>cargo build → cargo test</code> + 16 livres)',
+          l2_sub: "ordem causal obrigatória",
+          l2_broke: "0.21 s · QUEBROU",
+          l3_title: "Nível 3 · Conflito de escrita (15 no mesmo arquivo + 15 livres)",
+          l3_sub: "esperado: contador = 15/15",
+          mix_title: 'Fluxo misto · <code>apt update → apt upgrade</code> + <code>cargo test</code> + <code>npm run lint</code>',
+          mix_sub: "gap de transição: 0.15 ms",
+          plan_title: "Plano antes da execução",
+          plan_sub: 'Saída real do comando <code>arbiter plan</code>',
+          plan_pre: "PLANO · 4 comandos · 3 simultâneos, 1 aguardando\n[00:00 ────] [j1] sudo apt update    · apt-lists\n[ ⏳ wait  ] [j2] sudo apt upgrade   ⚠ precedência\n[00:00 ────] [j3] cargo test         · fs:./target\n[00:00 ────] [j4] npm run lint       · fs:./src",
+          prot_title: "Proteções validadas (Níveis 4 e 5)",
+          prot_sub: "Regras automáticas sem intervenção manual",
+          prot_1: '<strong>Fallback <code>generic</code>:</strong> 10 scripts desconhecidos sem anotação protegidos em <code>0.31 s</code> (<code>10/10</code> intactos).',
+          prot_2: '<strong>Inferência automática:</strong> 2.000 comandos sem <code>--resources</code> separaram 1.950 livres e serializaram só os 50 de <code>shared.log</code>.',
+          prot_3: '<strong>Política MCP (agente):</strong> tentativa de paralelizar <code>dpkg</code> retornou <code>CRITICAL_RESOURCE_LOCKED</code>.',
+          inst_title: "Instalar",
+          inst_sub: "Execute este comando no terminal:",
+          inst_req: "Requer Linux e Rust (Cargo).",
+          btn_repo: "Repositório no GitHub",
+          cont_title: "Contato",
+          cont_sub: "Dúvidas, bugs ou sugestões — abra uma issue no GitHub.",
+          btn_issue: "Abrir issue",
+          footer_txt: "Arbiter · Licença MIT"
+        }
+      };
+
+      function applyLang(lang) {
+        const dict = i18n[lang] || i18n.en;
+        document.documentElement.lang = lang;
+        document.title = dict.page_title;
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const k = el.getAttribute("data-i18n");
+          if (dict[k] !== undefined) el.textContent = dict[k];
+        });
+        document.querySelectorAll("[data-i18n-html]").forEach((el) => {
+          const k = el.getAttribute("data-i18n-html");
+          if (dict[k] !== undefined) el.innerHTML = dict[k];
+        });
+        document.querySelectorAll(".lang-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-lang") === lang);
+        });
+        try { localStorage.setItem("arbiter_lang", lang); } catch (_) {}
+      }
+
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.addEventListener("click", () => applyLang(btn.getAttribute("data-lang")));
+      });
+
+      let saved = "en";
+      try { saved = localStorage.getItem("arbiter_lang") || "en"; } catch (_) {}
+      if (saved !== "en") applyLang(saved);
+    })();
+  </script>
 </body>
 </html>
