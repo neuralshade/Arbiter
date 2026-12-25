@@ -25,7 +25,10 @@ fn test_parser_error_cases_and_sudo_flags() {
 
     let p_shell = parse_command("FOO=bar echo hello > out.txt --resources=cpu").unwrap();
     assert!(p_shell.uses_shell);
-    assert_eq!(p_shell.env_overrides.get("FOO").map(String::as_str), Some("bar"));
+    assert_eq!(
+        p_shell.env_overrides.get("FOO").map(String::as_str),
+        Some("bar")
+    );
     assert_eq!(p_shell.redirect_writes, vec!["out.txt"]);
     assert_eq!(p_shell.explicit_resources, Some(vec!["cpu".to_string()]));
 }
@@ -99,7 +102,13 @@ fn test_policy_reason_required_and_resource_mode_persistence() {
     assert_eq!(err.code, "REASON_REQUIRED");
 
     policy
-        .persist_resource_mode("custom_gpu", "parallel", Actor::Human, false, Some(&profile_path))
+        .persist_resource_mode(
+            "custom_gpu",
+            "parallel",
+            Actor::Human,
+            false,
+            Some(&profile_path),
+        )
         .unwrap();
     let reloaded = load_policy(Some(&cwd), Some(&profile_path), None);
     let spec = reloaded.resources.get("custom_gpu").unwrap();
@@ -175,7 +184,11 @@ fn test_arbiter_cli_and_mcp_binaries_end_to_end() {
 
     // 1. CLI plan
     let plan_out = Command::new(arbiter_bin)
-        .args(["plan", "echo one --resources=cpu", "echo two --resources=cpu"])
+        .args([
+            "plan",
+            "echo one --resources=cpu",
+            "echo two --resources=cpu",
+        ])
         .env("XDG_STATE_HOME", &state_home)
         .env("XDG_CONFIG_HOME", &config_home)
         .output()
@@ -221,7 +234,9 @@ fn test_arbiter_cli_and_mcp_binaries_end_to_end() {
         .output()
         .unwrap();
     assert!(audit_out.status.success());
-    assert!(String::from_utf8_lossy(&audit_out.stdout).contains("kind") || !audit_out.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&audit_out.stdout).contains("kind") || !audit_out.stdout.is_empty()
+    );
 
     // 4. MCP stdio binary: every stdout line must be valid JSON-RPC (no [j1] pollution)
     let mut child = Command::new(mcp_bin)

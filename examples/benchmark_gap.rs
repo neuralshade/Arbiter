@@ -29,7 +29,10 @@ fn make_mock_bin(bin_dir: &Path) -> BTreeMap<String, String> {
 
     let mut env: BTreeMap<String, String> = std::env::vars().collect();
     let old_path = env.get("PATH").cloned().unwrap_or_default();
-    env.insert("PATH".to_string(), format!("{}:{old_path}", bin_dir.display()));
+    env.insert(
+        "PATH".to_string(),
+        format!("{}:{old_path}", bin_dir.display()),
+    );
     env
 }
 

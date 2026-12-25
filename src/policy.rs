@@ -112,10 +112,7 @@ pub fn load_policy(
         if let Some(toml::Value::Table(res_tbl)) = data.get("resources") {
             for (res_name, res_val) in res_tbl {
                 if let toml::Value::Table(cfg) = res_val {
-                    let mode_str = cfg
-                        .get("mode")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("serial");
+                    let mode_str = cfg.get("mode").and_then(|v| v.as_str()).unwrap_or("serial");
                     let mode = if mode_str == "parallel" {
                         ResourceMode::Parallel
                     } else {
@@ -223,11 +220,7 @@ pub struct PolicyEngine {
 }
 
 impl PolicyEngine {
-    pub fn new(
-        cwd: Option<&str>,
-        global_path: Option<&Path>,
-        local_path: Option<&Path>,
-    ) -> Self {
+    pub fn new(cwd: Option<&str>, global_path: Option<&Path>, local_path: Option<&Path>) -> Self {
         let g_path = global_path
             .map(PathBuf::from)
             .unwrap_or_else(default_global_profile_path);
@@ -296,6 +289,7 @@ impl PolicyEngine {
         matched
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn apply_decision(
         &self,
         graph: &mut ExecutionGraph,

@@ -10,8 +10,25 @@ pub const DEFAULT_CRITICAL_RESOURCES: &[&str] = &["dpkg", "apt-lists"];
 pub const PARALLEL_RESOURCE_NAMES: &[&str] = &["cpu", "gpu", "net"];
 
 const READ_ONLY_BINS: &[&str] = &[
-    "cat", "head", "tail", "less", "more", "wc", "grep", "rg", "awk", "stat", "file", "ls", "find",
-    "md5sum", "sha256sum", "diff", "cmp", "readlink", "realpath",
+    "cat",
+    "head",
+    "tail",
+    "less",
+    "more",
+    "wc",
+    "grep",
+    "rg",
+    "awk",
+    "stat",
+    "file",
+    "ls",
+    "find",
+    "md5sum",
+    "sha256sum",
+    "diff",
+    "cmp",
+    "readlink",
+    "realpath",
 ];
 
 const WRITE_ALL_BINS: &[&str] = &[
@@ -198,7 +215,13 @@ pub fn classify_command(parsed: &ParsedCommand, cwd: &str) -> Classification {
         }
         if matches!(
             sub,
-            "upgrade" | "dist-upgrade" | "full-upgrade" | "install" | "remove" | "purge" | "autoremove"
+            "upgrade"
+                | "dist-upgrade"
+                | "full-upgrade"
+                | "install"
+                | "remove"
+                | "purge"
+                | "autoremove"
         ) {
             return Classification {
                 profile: "apt".to_string(),
@@ -353,9 +376,7 @@ pub fn classify_command(parsed: &ParsedCommand, cwd: &str) -> Classification {
                 profile: "docker".to_string(),
                 writes: [res.clone()].into_iter().collect(),
                 serializes_on: [res.clone()].into_iter().collect(),
-                parallel_resources: ["cpu".to_string(), "net".to_string()]
-                    .into_iter()
-                    .collect(),
+                parallel_resources: ["cpu".to_string(), "net".to_string()].into_iter().collect(),
                 display_resources: vec![res, "cpu".to_string()],
                 ..Default::default()
             };
@@ -392,7 +413,10 @@ pub fn classify_command(parsed: &ParsedCommand, cwd: &str) -> Classification {
 
     // 7. terraform
     if bin_name == "terraform" {
-        let tf_dir = format!("fs:{}", norm_path_str(&Path::new(&cwd_norm).join(".terraform")));
+        let tf_dir = format!(
+            "fs:{}",
+            norm_path_str(&Path::new(&cwd_norm).join(".terraform"))
+        );
         let tf_state = format!(
             "fs:{}",
             norm_path_str(&Path::new(&cwd_norm).join("terraform.tfstate"))
@@ -553,11 +577,7 @@ fn classify_generic(parsed: &ParsedCommand, cwd_norm: &str) -> Classification {
             &mut serializes_on,
             &mut display,
         );
-    } else if bin_name == "mv" && non_flags.len() >= 2 {
-        for tok in &non_flags {
-            add_write(tok, cwd_norm, &mut writes, &mut serializes_on, &mut display);
-        }
-    } else if WRITE_ALL_BINS.contains(&bin_name) {
+    } else if (bin_name == "mv" && non_flags.len() >= 2) || WRITE_ALL_BINS.contains(&bin_name) {
         for tok in &non_flags {
             add_write(tok, cwd_norm, &mut writes, &mut serializes_on, &mut display);
         }

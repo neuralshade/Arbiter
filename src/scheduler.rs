@@ -414,7 +414,12 @@ impl Scheduler {
         let ordered = graph.topo_sort()?;
         let done_flags: HashMap<String, Arc<(AtomicBool, Notify)>> = ordered
             .iter()
-            .map(|n| (n.id.clone(), Arc::new((AtomicBool::new(false), Notify::new()))))
+            .map(|n| {
+                (
+                    n.id.clone(),
+                    Arc::new((AtomicBool::new(false), Notify::new())),
+                )
+            })
             .collect();
 
         let global_sem = Arc::new(Semaphore::new(self.max_jobs));

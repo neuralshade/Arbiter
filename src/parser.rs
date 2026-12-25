@@ -7,9 +7,7 @@
 
 use std::collections::BTreeMap;
 
-const SHELL_TOKENS: &[&str] = &[
-    "|", "||", "&&", ";", ">", ">>", "<", "<<", "2>", "2>>", "&",
-];
+const SHELL_TOKENS: &[&str] = &["|", "||", "&&", ";", ">", ">>", "<", "<<", "2>", "2>>", "&"];
 
 const REDIR_WRITE_TOKENS: &[&str] = &[">", ">>", "1>", "1>>", "2>", "2>>", "&>", "&>>"];
 const REDIR_READ_TOKENS: &[&str] = &["<", "0<"];
@@ -121,7 +119,8 @@ pub fn shlex_quote(s: &str) -> String {
         return "''".to_string();
     }
     if s.chars().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, '_' | '@' | '%' | '+' | '=' | ':' | ',' | '.' | '/' | '-')
+        c.is_ascii_alphanumeric()
+            || matches!(c, '_' | '@' | '%' | '+' | '=' | ':' | ',' | '.' | '/' | '-')
     }) {
         return s.to_string();
     }
@@ -147,35 +146,31 @@ fn lex_with_punctuation(raw: &str) -> Result<Vec<String>, String> {
             continue;
         }
         match c {
-            '\'' => {
-                loop {
-                    match chars.next() {
-                        Some('\'') => break,
-                        Some(ch) => current.push(ch),
-                        None => return Err("No closing quotation".to_string()),
-                    }
+            '\'' => loop {
+                match chars.next() {
+                    Some('\'') => break,
+                    Some(ch) => current.push(ch),
+                    None => return Err("No closing quotation".to_string()),
                 }
-            }
-            '"' => {
-                loop {
-                    match chars.next() {
-                        Some('"') => break,
-                        Some('\\') => {
-                            if let Some(&next) = chars.peek() {
-                                if matches!(next, '"' | '\\' | '$' | '`') {
-                                    current.push(chars.next().unwrap());
-                                } else {
-                                    current.push('\\');
-                                }
+            },
+            '"' => loop {
+                match chars.next() {
+                    Some('"') => break,
+                    Some('\\') => {
+                        if let Some(&next) = chars.peek() {
+                            if matches!(next, '"' | '\\' | '$' | '`') {
+                                current.push(chars.next().unwrap());
                             } else {
-                                return Err("No closing quotation".to_string());
+                                current.push('\\');
                             }
+                        } else {
+                            return Err("No closing quotation".to_string());
                         }
-                        Some(ch) => current.push(ch),
-                        None => return Err("No closing quotation".to_string()),
                     }
+                    Some(ch) => current.push(ch),
+                    None => return Err("No closing quotation".to_string()),
                 }
-            }
+            },
             '\\' => {
                 if let Some(ch) = chars.next() {
                     current.push(ch);
@@ -290,7 +285,9 @@ pub fn parse_command(raw: &str) -> Result<ParsedCommand, String> {
                 .map(|r| r.trim().to_string())
                 .filter(|r| !r.is_empty())
                 .collect();
-            explicit_resources.get_or_insert_with(Vec::new).extend(items);
+            explicit_resources
+                .get_or_insert_with(Vec::new)
+                .extend(items);
         } else if tok == "--resources" && i + 1 < tokens.len() {
             let val = &tokens[i + 1];
             let items: Vec<String> = val
@@ -298,7 +295,9 @@ pub fn parse_command(raw: &str) -> Result<ParsedCommand, String> {
                 .map(|r| r.trim().to_string())
                 .filter(|r| !r.is_empty())
                 .collect();
-            explicit_resources.get_or_insert_with(Vec::new).extend(items);
+            explicit_resources
+                .get_or_insert_with(Vec::new)
+                .extend(items);
             i += 1;
         } else {
             cleaned_tokens.push(tok.clone());
@@ -307,7 +306,9 @@ pub fn parse_command(raw: &str) -> Result<ParsedCommand, String> {
     }
 
     if cleaned_tokens.is_empty() {
-        return Err(format!("Command {raw:?} has no executable after --resources"));
+        return Err(format!(
+            "Command {raw:?} has no executable after --resources"
+        ));
     }
 
     // Extract leading VAR=value assignments

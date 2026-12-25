@@ -10,9 +10,7 @@ use uuid::Uuid;
 pub fn default_audit_path() -> PathBuf {
     if let Ok(xdg_state) = std::env::var("XDG_STATE_HOME") {
         if !xdg_state.is_empty() {
-            return PathBuf::from(xdg_state)
-                .join("arbiter")
-                .join("audit.jsonl");
+            return PathBuf::from(xdg_state).join("arbiter").join("audit.jsonl");
         }
     }
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
@@ -64,6 +62,7 @@ impl AuditLogger {
         audit_id
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn log_decision(
         &self,
         actor: &str,

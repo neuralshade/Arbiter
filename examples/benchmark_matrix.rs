@@ -150,7 +150,14 @@ async fn main() {
     let (t_naive, f_naive) = run_naive_parallel(&n2_cmds, &proj_cwd, &env_cargo, 16).await;
     let _ = fs::remove_file(&built_marker);
     let t0 = Instant::now();
-    let g2 = build_graph(&n2_cmds, Some(&proj_cwd), Some(&env_cargo), Actor::Human, None).unwrap();
+    let g2 = build_graph(
+        &n2_cmds,
+        Some(&proj_cwd),
+        Some(&env_cargo),
+        Actor::Human,
+        None,
+    )
+    .unwrap();
     let r2 = Scheduler::new(Some(16), 2.0)
         .run(&g2, None, None, None, None)
         .await
@@ -178,11 +185,19 @@ async fn main() {
 
     fs::write(&counter_file, "0").unwrap();
     let (t_seq, _) = run_seq(&n3_cmds, &cwd, &env).await;
-    let c_seq: usize = fs::read_to_string(&counter_file).unwrap().trim().parse().unwrap();
+    let c_seq: usize = fs::read_to_string(&counter_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
 
     fs::write(&counter_file, "0").unwrap();
     let (t_naive, _) = run_naive_parallel(&n3_cmds, &cwd, &env, 16).await;
-    let c_naive: usize = fs::read_to_string(&counter_file).unwrap().trim().parse().unwrap();
+    let c_naive: usize = fs::read_to_string(&counter_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
 
     fs::write(&counter_file, "0").unwrap();
     let t0 = Instant::now();
@@ -192,7 +207,11 @@ async fn main() {
         .await
         .unwrap();
     let t_arb = t0.elapsed().as_secs_f64();
-    let c_arb: usize = fs::read_to_string(&counter_file).unwrap().trim().parse().unwrap();
+    let c_arb: usize = fs::read_to_string(&counter_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
     println!("\n[Nível 3 - Conflito read-modify-write (15 escritas compartilhadas + 15 livres, esperado=15)]");
     println!(
         "  seq: {t_seq:.2}s (contador={c_seq}/15) | naive-P16: {t_naive:.2}s (contador={c_naive}/15 <- CORROMPEU!) | arbiter: {t_arb:.2}s (contador={c_arb}/15)"
@@ -219,7 +238,11 @@ async fn main() {
         .await
         .unwrap();
     let t_n4 = t0.elapsed().as_secs_f64();
-    let c_n4: usize = fs::read_to_string(&gen_file).unwrap().trim().parse().unwrap();
+    let c_n4: usize = fs::read_to_string(&gen_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
     println!("\n[Nível 4 - Fallback conservador generic (10 desconhecidos sem --resources + 15 livres, esperado=10)]");
     println!("  arbiter: {t_n4:.2}s (contador={c_n4}/10 protegido por fs:<cwd>)");
 

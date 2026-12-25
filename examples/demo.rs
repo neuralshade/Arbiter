@@ -40,8 +40,11 @@ async fn main() {
     fs::create_dir_all(&bin_dir).unwrap();
     for name in ["sudo", "cargo", "npm"] {
         let script = bin_dir.join(name);
-        fs::write(&script, "#!/bin/sh\necho \"start $0 $*\"\nsleep 0.25\necho \"end $0 $*\"\n")
-            .unwrap();
+        fs::write(
+            &script,
+            "#!/bin/sh\necho \"start $0 $*\"\nsleep 0.25\necho \"end $0 $*\"\n",
+        )
+        .unwrap();
         let mut perms = fs::metadata(&script).unwrap().permissions();
         perms.set_mode(0o755);
         fs::set_permissions(&script, perms).unwrap();
@@ -49,7 +52,10 @@ async fn main() {
 
     let mut env_mocks: BTreeMap<String, String> = std::env::vars().collect();
     let old_path = env_mocks.get("PATH").cloned().unwrap_or_default();
-    env_mocks.insert("PATH".to_string(), format!("{}:{old_path}", bin_dir.display()));
+    env_mocks.insert(
+        "PATH".to_string(),
+        format!("{}:{old_path}", bin_dir.display()),
+    );
 
     let mock_graph = build_graph(&batch, Some(&cwd), Some(&env_mocks), Actor::Human, None).unwrap();
     let results = Scheduler::new(Some(4), 2.0)
@@ -64,7 +70,10 @@ async fn main() {
 
     println!("\n=== 3. Política de autoridade (agente vs precedência e escrita permanente) ===");
     let denied_prec = run_batch(
-        &["sudo apt update".to_string(), "sudo apt upgrade -y".to_string()],
+        &[
+            "sudo apt update".to_string(),
+            "sudo apt upgrade -y".to_string(),
+        ],
         Some(&[json!({
             "pair": ["sudo apt update", "sudo apt upgrade -y"],
             "action": "parallel",
@@ -99,7 +108,10 @@ async fn main() {
     )
     .await;
     assert_eq!(denied_perm["error_code"], "POLICY_DENIED");
-    println!("OK: agente recebeu {} ao tentar gravar [[allow]] permanente.", denied_perm["error_code"]);
+    println!(
+        "OK: agente recebeu {} ao tentar gravar [[allow]] permanente.",
+        denied_perm["error_code"]
+    );
 
     println!("\n=== 4. Persistência [[allow]] por actor=human em profiles.toml ===");
     let mut excl_graph = build_graph(
@@ -128,7 +140,10 @@ async fn main() {
         .unwrap();
     audit.log_decision(
         "human",
-        &["echo build-a --resources=fs:./dist".to_string(), "echo build-b --resources=fs:./dist".to_string()],
+        &[
+            "echo build-a --resources=fs:./dist".to_string(),
+            "echo build-b --resources=fs:./dist".to_string(),
+        ],
         "parallel",
         "saídas distintas dentro de ./dist",
         Vec::new(),
@@ -141,8 +156,14 @@ async fn main() {
 
     println!("\n=== 5. Audit log registra decisões e motivos ===");
     let records = audit.read_records(20);
-    assert!(records.iter().any(|r| r["kind"] == "decision" && r["actor"] == "human"));
-    println!("OK: {} registros no audit log ({}).", records.len(), audit_path.display());
+    assert!(records
+        .iter()
+        .any(|r| r["kind"] == "decision" && r["actor"] == "human"));
+    println!(
+        "OK: {} registros no audit log ({}).",
+        records.len(),
+        audit_path.display()
+    );
 
     println!("\n=== 6. Cancelamento mata árvore de processos (setsid + killpg) ===");
     let pid_file = tmp.path().join("child.pid");
@@ -155,12 +176,21 @@ async fn main() {
     let ks = kill_sched.clone();
     let handle = tokio::spawn(async move { ks.run(&kill_graph, None, None, None, None).await });
     for _ in 0..40 {
-        if pid_file.exists() && !fs::read_to_string(&pid_file).unwrap_or_default().trim().is_empty() {
+        if pid_file.exists()
+            && !fs::read_to_string(&pid_file)
+                .unwrap_or_default()
+                .trim()
+                .is_empty()
+        {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let child_pid: i32 = fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+    let child_pid: i32 = fs::read_to_string(&pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
     kill_sched.cancel_all();
     let res = handle.await.unwrap().unwrap();
     assert!(res["j1"].cancelled);

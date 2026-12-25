@@ -392,7 +392,10 @@ pub fn format_plan(graph: &ExecutionGraph) -> Result<String, String> {
             waiting_reasons
                 .get_mut(edge.dst.as_str())
                 .unwrap()
-                .push(format!("⚠ precedência: {} → {}", src_node.raw, dst_node.raw));
+                .push(format!(
+                    "⚠ precedência: {} → {}",
+                    src_node.raw, dst_node.raw
+                ));
         } else if edge.kind == EdgeKind::Exclusion
             && edge.resolved_action != Some(EdgeAction::Parallel)
         {
@@ -437,7 +440,10 @@ pub fn format_plan(graph: &ExecutionGraph) -> Result<String, String> {
         let cmd_col = format!("{:<width$}", n.raw, width = max_cmd_len);
         let reasons = &waiting_reasons[n.id.as_str()];
         if reasons.is_empty() {
-            lines.push(format!("[00:00 ────────]  [{}] {} · {}", n.id, cmd_col, res_str));
+            lines.push(format!(
+                "[00:00 ────────]  [{}] {} · {}",
+                n.id, cmd_col, res_str
+            ));
         } else {
             lines.push(format!(
                 "[   ⏳ aguardando] [{}] {} {}",

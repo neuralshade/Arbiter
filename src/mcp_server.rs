@@ -99,13 +99,7 @@ pub async fn run_batch(
     let policy = PolicyEngine::new(cwd, g_path.as_deref(), None);
     let audit = AuditLogger::new(audit_path.map(PathBuf::from));
 
-    let mut graph = match build_graph(
-        commands,
-        cwd,
-        None,
-        actor,
-        Some(&policy.config.resources),
-    ) {
+    let mut graph = match build_graph(commands, cwd, None, actor, Some(&policy.config.resources)) {
         Ok(g) => g,
         Err(e) => {
             return json!({

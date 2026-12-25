@@ -14,7 +14,9 @@ fn test_parse_sudo_env_and_explicit_resources() {
         p.explicit_resources,
         Some(vec!["apt-lists".to_string(), "net".to_string()])
     );
-    assert!(!p.exec_argv.contains(&"--resources=apt-lists,net".to_string()));
+    assert!(!p
+        .exec_argv
+        .contains(&"--resources=apt-lists,net".to_string()));
 }
 
 #[test]
@@ -126,7 +128,10 @@ fn test_automatic_path_and_rw_inference_without_annotations() {
 
     // 2. Read vs shell redirection write on same file -> exclusion edge
     let g_rw = build_graph(
-        &["cat data.txt".to_string(), "echo hi >> data.txt".to_string()],
+        &[
+            "cat data.txt".to_string(),
+            "echo hi >> data.txt".to_string(),
+        ],
         Some(&cwd),
         None,
         Actor::Human,
@@ -168,7 +173,10 @@ fn test_automatic_path_and_rw_inference_without_annotations() {
 
     // 5. sed -i vs cat on same file -> exclusion edge
     let g_sed = build_graph(
-        &["sed -i s/a/b/ app.conf".to_string(), "cat app.conf".to_string()],
+        &[
+            "sed -i s/a/b/ app.conf".to_string(),
+            "cat app.conf".to_string(),
+        ],
         Some(&cwd),
         None,
         Actor::Human,

@@ -43,8 +43,8 @@ fn stat_path(path_str: &str) -> HashMap<String, FileStatSnapshot> {
             if let Ok(entries) = fs::read_dir(p) {
                 for entry in entries.flatten() {
                     if let Ok(emeta) = fs::symlink_metadata(entry.path()) {
-                        let emtime_ns = (emeta.mtime() as i128) * 1_000_000_000
-                            + (emeta.mtime_nsec() as i128);
+                        let emtime_ns =
+                            (emeta.mtime() as i128) * 1_000_000_000 + (emeta.mtime_nsec() as i128);
                         snaps.insert(
                             entry.path().to_string_lossy().into_owned(),
                             FileStatSnapshot {
@@ -120,14 +120,16 @@ impl WriteObserver {
             }
         }
         changed.sort();
-        self.observed_writes.insert(node.id.clone(), changed.clone());
+        self.observed_writes
+            .insert(node.id.clone(), changed.clone());
         changed
     }
 
     pub fn detect_collisions(&self, graph: &ExecutionGraph) -> Vec<String> {
         let mut warnings = Vec::new();
         for edge in &graph.edges {
-            if edge.kind == EdgeKind::Exclusion && edge.resolved_action == Some(EdgeAction::Parallel)
+            if edge.kind == EdgeKind::Exclusion
+                && edge.resolved_action == Some(EdgeAction::Parallel)
             {
                 let writes_a: BTreeSet<&String> = self
                     .observed_writes

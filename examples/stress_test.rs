@@ -82,7 +82,11 @@ fn main() {
 
     let arbiter_bin = std::env::current_exe()
         .ok()
-        .and_then(|p| p.parent().and_then(|d| d.parent()).map(|d| d.join("arbiter")))
+        .and_then(|p| {
+            p.parent()
+                .and_then(|d| d.parent())
+                .map(|d| d.join("arbiter"))
+        })
         .filter(|p| p.exists())
         .unwrap_or_else(|| PathBuf::from("arbiter"));
 

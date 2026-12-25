@@ -99,7 +99,10 @@ fn state_dir() -> PathBuf {
         }
     }
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(".local").join("state").join("arbiter")
+    PathBuf::from(home)
+        .join(".local")
+        .join("state")
+        .join("arbiter")
 }
 
 pub fn save_last_run(
