@@ -323,6 +323,7 @@ pub async fn execute_batch(
     jobs: Option<usize>,
     use_tui: bool,
     actor: Actor,
+    emit_stdout: bool,
 ) -> Result<(HashMap<String, JobResult>, Vec<String>, Vec<String>), String> {
     let scheduler = Arc::new(Scheduler::new(jobs, 2.0));
     let observer = Arc::new(Mutex::new(WriteObserver::new()));
@@ -353,10 +354,14 @@ pub async fn execute_batch(
     let results = if use_tui {
         tui::run_tui(graph, scheduler.clone(), observer.clone()).await?
     } else {
-        let on_output: OutputCallback = Arc::new(|jid: &str, line: &str| {
-            println!("[{jid}] {line}");
-            let _ = io::stdout().flush();
-        });
+        let on_output: Option<OutputCallback> = if emit_stdout {
+            Some(Arc::new(|jid: &str, line: &str| {
+                println!("[{jid}] {line}");
+                let _ = io::stdout().flush();
+            }))
+        } else {
+            None
+        };
         let obs_pre = observer.clone();
         let pre_hook: PreJobHook = Arc::new(move |node| {
             obs_pre.lock().unwrap().before_job(node);
@@ -366,13 +371,7 @@ pub async fn execute_batch(
             obs_post.lock().unwrap().after_job(node);
         });
         scheduler
-            .run(
-                graph,
-                Some(on_output),
-                None,
-                Some(pre_hook),
-                Some(post_hook),
-            )
+            .run(graph, on_output, None, Some(pre_hook), Some(post_hook))
             .await?
     };
 
@@ -533,7 +532,7 @@ pub async fn run_cli() -> i32 {
 
             println!("\n--- Execução ---");
             let (results, warnings, _) =
-                match execute_batch(&graph, &policy, &audit, jobs, tui, actor).await {
+                match execute_batch(&graph, &policy, &audit, jobs, tui, actor, true).await {
                     Ok(r) => r,
                     Err(e) => {
                         eprintln!("{e}");

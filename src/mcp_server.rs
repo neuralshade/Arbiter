@@ -207,7 +207,7 @@ pub async fn run_batch(
     }
 
     let (results, warnings, mut job_audit_ids) =
-        match execute_batch(&graph, &policy, &audit, jobs, false, actor).await {
+        match execute_batch(&graph, &policy, &audit, jobs, false, actor, false).await {
             Ok(r) => r,
             Err(e) => {
                 return json!({
