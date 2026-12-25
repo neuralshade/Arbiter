@@ -478,3 +478,6 @@ pub fn format_plan(graph: &ExecutionGraph) -> Result<String, String> {
 
     Ok(lines.join("\n"))
 }
+
+#[cfg(test)]
+mod tests;
