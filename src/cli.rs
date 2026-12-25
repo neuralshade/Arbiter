@@ -550,6 +550,9 @@ pub async fn run_cli() -> i32 {
                         overall_rc = 1;
                         format!("EXIT({})", res.exit_code)
                     };
+                    if let Some(err) = &res.error {
+                        eprintln!("[{}] spawn error: {err}", node.id);
+                    }
                     println!(
                         "[{}] {} ({:.2}s) · {}",
                         node.id,

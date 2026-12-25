@@ -399,8 +399,20 @@ pub async fn run_mcp_stdio() {
         if trimmed.is_empty() {
             continue;
         }
-        let Ok(req) = serde_json::from_str::<Value>(trimmed) else {
-            continue;
+        let req = match serde_json::from_str::<Value>(trimmed) {
+            Ok(v) => v,
+            Err(e) => {
+                let err_resp = json!({
+                    "jsonrpc": "2.0",
+                    "id": Value::Null,
+                    "error": { "code": -32700, "message": format!("Parse error: {e}") }
+                });
+                if let Ok(out) = serde_json::to_string(&err_resp) {
+                    let _ = writeln!(stdout, "{out}");
+                    let _ = stdout.flush();
+                }
+                continue;
+            }
         };
 
         let id = req.get("id").cloned();
