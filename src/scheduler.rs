@@ -69,7 +69,12 @@ async fn terminate_pgid(pgid: i32, timeout_secs: f64) {
     }
 }
 
+// openpty cannot request CLOEXEC atomically. Serialize that window with
+// scheduler spawns, but never hold the lock while awaiting a child.
+static PTY_SPAWN: Mutex<()> = Mutex::new(());
+
 fn open_pty() -> Result<(OwnedFd, OwnedFd), String> {
+    let _lock = PTY_SPAWN.lock().unwrap();
     let mut master: RawFd = -1;
     let mut slave: RawFd = -1;
     let rc = unsafe {
@@ -88,11 +93,63 @@ fn open_pty() -> Result<(OwnedFd, OwnedFd), String> {
         ));
     }
     unsafe {
+        let pair = (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave));
         let flags = libc::fcntl(master, libc::F_GETFL);
-        if flags >= 0 {
-            libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
+        if flags < 0
+            || libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK) < 0
+            || libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC) < 0
+            || libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC) < 0
+        {
+            return Err(std::io::Error::last_os_error().to_string());
         }
-        Ok((OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)))
+        Ok(pair)
+    }
+}
+
+// Notified remembers notify_waiters calls from construction, even before
+// the first poll. Construct it before reading the durable flag.
+async fn wait_for_flag(flag: &AtomicBool, notify: &Notify) {
+    wait_until(notify, || flag.load(Ordering::SeqCst)).await
+}
+
+async fn wait_until(notify: &Notify, mut ready: impl FnMut() -> bool) {
+    loop {
+        let notified = notify.notified();
+        if ready() {
+            return;
+        }
+        notified.await;
+    }
+}
+
+async fn acquire_permits<'a>(
+    resources: &'a [Arc<Semaphore>],
+    global: &'a Semaphore,
+    flag: &AtomicBool,
+    notify: &Notify,
+) -> Option<Vec<tokio::sync::SemaphorePermit<'a>>> {
+    let mut permits = Vec::with_capacity(resources.len() + 1);
+    for sem in resources.iter().map(Arc::as_ref).chain([global]) {
+        tokio::select! {
+            biased;
+            _ = wait_for_flag(flag, notify) => return None,
+            permit = sem.acquire() => permits.push(permit.ok()?),
+        }
+    }
+    (!flag.load(Ordering::SeqCst)).then_some(permits)
+}
+
+fn cancelled_result(node: &JobNode) -> JobResult {
+    let now = Instant::now();
+    JobResult {
+        job_id: node.id.clone(),
+        command: node.raw.clone(),
+        exit_code: -libc::SIGTERM,
+        started_at: now,
+        finished_at: now,
+        output: Vec::new(),
+        cancelled: true,
+        error: None,
     }
 }
 
@@ -140,7 +197,12 @@ pub async fn run_pty_command(
         };
     }
 
-    let (master_fd, slave_fd) = match open_pty() {
+    let (async_master, slave_fd) = match open_pty().and_then(|(master, slave)| {
+        // SAFETY: OwnedFd keeps the nonblocking master open and stable until deregistration.
+        unsafe { AsyncFd::register(master) }
+            .map(|fd| (fd, slave))
+            .map_err(|e| e.to_string())
+    }) {
         Ok(fds) => fds,
         Err(e) => {
             return JobResult {
@@ -156,7 +218,7 @@ pub async fn run_pty_command(
         }
     };
 
-    let master_raw = master_fd.as_raw_fd();
+    let master_raw = async_master.as_raw_fd();
     let slave_raw = slave_fd.as_raw_fd();
 
     let mut cmd = Command::new(&node.parsed.exec_argv[0]);
@@ -189,11 +251,18 @@ pub async fn run_pty_command(
         });
     }
 
-    let mut child = match cmd.spawn() {
+    let spawn = {
+        let _lock = PTY_SPAWN.lock().unwrap();
+        if cancel_flag.load(Ordering::SeqCst) {
+            return cancelled_result(node);
+        }
+        cmd.kill_on_drop(true).spawn()
+    };
+    let mut child = match spawn {
         Ok(c) => c,
         Err(e) => {
             drop(slave_fd);
-            drop(master_fd);
+
             return JobResult {
                 job_id: node.id.clone(),
                 command: node.raw.clone(),
@@ -216,46 +285,23 @@ pub async fn run_pty_command(
         cb(pid, pgid);
     }
 
-    let async_master = match unsafe { AsyncFd::register(master_fd) } {
-        Ok(af) => af,
-        Err(e) => {
-            return JobResult {
-                job_id: node.id.clone(),
-                command: node.raw.clone(),
-                exit_code: 1,
-                started_at,
-                finished_at: Instant::now(),
-                output: output_lines,
-                cancelled: false,
-                error: Some(e.to_string()),
-            };
-        }
-    };
-
     let mut buf = Vec::new();
     let mut tmp = [0u8; 4096];
     let mut reader_eof = false;
     let mut child_exit: Option<i32> = None;
     let mut cancelled = false;
+    let mut drain_deadline = tokio::time::Instant::now();
 
     loop {
-        if cancel_flag.load(Ordering::SeqCst) && !cancelled {
-            cancelled = true;
-            terminate_pgid(pgid, kill_timeout).await;
-            let _ = tokio::time::timeout(Duration::from_secs(1), child.wait()).await;
-            child_exit = Some(-libc::SIGTERM);
-            break;
-        }
-
         if child_exit.is_some() && reader_eof {
             break;
         }
-
         tokio::select! {
-            _ = cancel_notify.notified(), if !cancelled => {
+            biased;
+            _ = wait_for_flag(&cancel_flag, &cancel_notify) => {
                 cancelled = true;
                 terminate_pgid(pgid, kill_timeout).await;
-                let _ = tokio::time::timeout(Duration::from_secs(1), child.wait()).await;
+                let _ = child.wait().await;
                 child_exit = Some(-libc::SIGTERM);
                 break;
             }
@@ -265,80 +311,25 @@ pub async fn run_pty_command(
                     Err(_) => 1,
                 };
                 child_exit = Some(code);
-                if reader_eof {
-                    break;
-                }
-                // Drain remaining bytes briefly
-                let drain_deadline = tokio::time::sleep(Duration::from_millis(200));
-                tokio::pin!(drain_deadline);
-                while !reader_eof {
-                    tokio::select! {
-                        _ = &mut drain_deadline => {
-                            break;
-                        }
-                        guard = async_master.readable() => {
-                            match guard {
-                                Ok(mut g) => {
-                                    loop {
-                                        let n = unsafe {
-                                            libc::read(
-                                                g.get_inner().as_raw_fd(),
-                                                tmp.as_mut_ptr() as *mut libc::c_void,
-                                                tmp.len(),
-                                            )
-                                        };
-                                        if n > 0 {
-                                            buf.extend_from_slice(&tmp[..n as usize]);
-                                            drain_lines(&mut buf, &mut output_lines, &node.id, on_output.as_ref());
-                                        } else if n == 0 {
-                                            reader_eof = true;
-                                            break;
-                                        } else {
-                                            let err = std::io::Error::last_os_error();
-                                            if err.kind() == std::io::ErrorKind::WouldBlock {
-                                                g.clear_ready();
-                                                break;
-                                            }
-                                            reader_eof = true;
-                                            break;
-                                        }
-                                    }
-                                }
-                                Err(_) => {
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-                break;
+                drain_deadline = tokio::time::Instant::now() + Duration::from_millis(200);
             }
+            // Bound draining if a descendant retains the slave.
+            _ = tokio::time::sleep_until(drain_deadline), if child_exit.is_some() => break,
             guard = async_master.readable(), if !reader_eof => {
                 match guard {
                     Ok(mut g) => {
-                        loop {
-                            let n = unsafe {
-                                libc::read(
-                                    g.get_inner().as_raw_fd(),
-                                    tmp.as_mut_ptr() as *mut libc::c_void,
-                                    tmp.len(),
-                                )
-                            };
-                            if n > 0 {
-                                buf.extend_from_slice(&tmp[..n as usize]);
+                        // One chunk per select keeps cancellation observable under load.
+                        let n = unsafe { libc::read(g.get_inner().as_raw_fd(), tmp.as_mut_ptr().cast(), tmp.len()) };
+                        if n > 0 {
+                            let chunk = &tmp[..n as usize];
+                            buf.extend_from_slice(chunk);
+                            if chunk.contains(&b'\n') {
                                 drain_lines(&mut buf, &mut output_lines, &node.id, on_output.as_ref());
-                            } else if n == 0 {
-                                reader_eof = true;
-                                break;
-                            } else {
-                                let err = std::io::Error::last_os_error();
-                                if err.kind() == std::io::ErrorKind::WouldBlock {
-                                    g.clear_ready();
-                                    break;
-                                }
-                                reader_eof = true;
-                                break;
                             }
+                        } else if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::WouldBlock {
+                            g.clear_ready();
+                        } else {
+                            reader_eof = true;
                         }
                     }
                     Err(_) => {
@@ -398,6 +389,7 @@ impl Scheduler {
         }
     }
 
+    /// Cancel this batch and any later runs on this instance.
     pub fn cancel_all(&self) {
         self.cancel_flag.store(true, Ordering::SeqCst);
         self.cancel_notify.notify_waiters();
@@ -461,7 +453,7 @@ impl Scheduler {
             }
         }
 
-        let mut handles = Vec::with_capacity(ordered.len());
+        let mut handles = tokio::task::JoinSet::new();
 
         for node in ordered {
             let preds: Vec<String> = graph
@@ -492,7 +484,7 @@ impl Scheduler {
             let cancel_notify = self.cancel_notify.clone();
             let kill_timeout = self.kill_timeout;
 
-            let handle = tokio::spawn(async move {
+            handles.spawn(async move {
                 let update_status = |state: Option<&str>,
                                      pid: Option<u32>,
                                      pgid: Option<i32>,
@@ -512,7 +504,9 @@ impl Scheduler {
                             st.exit_code = exit_code;
                         }
                         if let Some(cb) = &on_status {
-                            cb(st);
+                            let snapshot = st.clone();
+                            drop(st_map);
+                            cb(&snapshot);
                         }
                     }
                 };
@@ -520,45 +514,23 @@ impl Scheduler {
                 if !pred_notifies.is_empty() {
                     update_status(Some("waiting"), None, None, None);
                     for p in &pred_notifies {
-                        while !p.0.load(Ordering::SeqCst) {
-                            if cancel_flag.load(Ordering::SeqCst) {
-                                break;
-                            }
-                            tokio::select! {
-                                _ = p.1.notified() => {}
-                                _ = cancel_notify.notified() => {
-                                    break;
-                                }
-                            }
+                        tokio::select! {
+                            biased;
+                            _ = wait_for_flag(&cancel_flag, &cancel_notify) => break,
+                            _ = wait_for_flag(&p.0, &p.1) => {}
                         }
                     }
                 }
 
-                if cancel_flag.load(Ordering::SeqCst) {
-                    update_status(Some("cancelled"), None, None, Some(-libc::SIGTERM));
-                    let res = JobResult {
-                        job_id: node.id.clone(),
-                        command: node.raw.clone(),
-                        exit_code: -libc::SIGTERM,
-                        started_at: Instant::now(),
-                        finished_at: Instant::now(),
-                        output: Vec::new(),
-                        cancelled: true,
-                        error: None,
-                    };
+                let Some(_permits) =
+                    acquire_permits(&needed_sems, &global_sem, &cancel_flag, &cancel_notify).await
+                else {
+                    let res = cancelled_result(&node);
+                    update_status(Some("cancelled"), None, None, Some(res.exit_code));
                     self_done.0.store(true, Ordering::SeqCst);
                     self_done.1.notify_waiters();
                     return res;
-                }
-
-                let mut _permits = Vec::with_capacity(needed_sems.len());
-                for sem in &needed_sems {
-                    if let Ok(p) = sem.acquire().await {
-                        _permits.push(p);
-                    }
-                }
-
-                let _global_permit = global_sem.acquire().await.ok();
+                };
 
                 update_status(Some("running"), None, None, None);
                 if let Some(hook) = &pre_job_hook {
@@ -588,7 +560,9 @@ impl Scheduler {
                         st.pid = Some(pid);
                         st.pgid = Some(pgid);
                         if let Some(cb) = &on_status_pid {
-                            cb(st);
+                            let snapshot = st.clone();
+                            drop(st_map);
+                            cb(&snapshot);
                         }
                     }
                 });
@@ -620,16 +594,98 @@ impl Scheduler {
 
                 res
             });
-
-            handles.push(handle);
         }
 
         let mut results = HashMap::new();
-        for h in handles {
-            if let Ok(res) = h.await {
-                results.insert(res.job_id.clone(), res);
+        let mut failure = None;
+        while let Some(joined) = handles.join_next().await {
+            match joined {
+                Ok(res) => {
+                    results.insert(res.job_id.clone(), res);
+                }
+                Err(err) => {
+                    self.cancel_all();
+                    failure.get_or_insert_with(|| format!("scheduler task failed: {err}"));
+                }
             }
         }
+        if let Some(error) = failure {
+            return Err(error);
+        }
         Ok(results)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::future::Future;
+
+    #[tokio::test]
+    async fn signal_between_check_and_first_poll_is_remembered() {
+        let notify = Notify::new();
+        let mut ready = false;
+        let wait = wait_until(&notify, || {
+            let observed = ready;
+            if !observed {
+                ready = true;
+                notify.notify_waiters();
+            }
+            observed
+        });
+        tokio::time::timeout(Duration::from_secs(1), wait)
+            .await
+            .unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn another_exec_does_not_inherit_open_ptys() {
+        let (master, slave) = open_pty().unwrap();
+        let fds = [master.as_raw_fd(), slave.as_raw_fd()];
+        let output = std::process::Command::new("ls")
+            .args(["-l", "/proc/self/fd"])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let listing = String::from_utf8(output.stdout).unwrap();
+        for fd in fds {
+            let target = std::fs::read_link(format!("/proc/self/fd/{fd}")).unwrap();
+            assert!(
+                !listing.contains(&format!(" {fd} -> {}", target.display())),
+                "{listing}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn cancellation_releases_partial_acquisitions() {
+        let flag = AtomicBool::new(false);
+        let notify = Notify::new();
+        let global = Semaphore::new(1);
+        let resources = [Arc::new(Semaphore::new(1)), Arc::new(Semaphore::new(1))];
+        for blocked in [resources[1].as_ref(), &global] {
+            flag.store(false, Ordering::SeqCst);
+            let held = blocked.acquire().await.unwrap();
+            let mut waiter = Box::pin(acquire_permits(&resources, &global, &flag, &notify));
+            std::future::poll_fn(|cx| {
+                assert!(waiter.as_mut().poll(cx).is_pending());
+                std::task::Poll::Ready(())
+            })
+            .await;
+            assert_eq!(resources[0].available_permits(), 0);
+            flag.store(true, Ordering::SeqCst);
+            notify.notify_waiters();
+            assert!(tokio::time::timeout(Duration::from_secs(1), waiter)
+                .await
+                .unwrap()
+                .is_none());
+            assert!(acquire_permits(&resources, &global, &flag, &notify)
+                .await
+                .is_none());
+            drop(held);
+            assert_eq!(global.available_permits(), 1);
+            assert!(resources.iter().all(|s| s.available_permits() == 1));
+        }
     }
 }
