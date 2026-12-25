@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Arbiter — Benchmark de Concorrência no Terminal</title>
+  <title>Arbiter — Async terminal with concurrency arbitration</title>
   <style>
     :root {
       --bg: #f6f5f1;
@@ -61,7 +61,7 @@
       color: var(--muted);
       margin-bottom: 1.5rem;
     }
-    .legend span { display: inline-flex; align-items: center; gap: 0.45rem; }
+    .legend > span { display: inline-flex; align-items: center; gap: 0.45rem; }
     .dot { width: 11px; height: 11px; border-radius: 2px; display: inline-block; }
 
     .chart-card {
@@ -182,30 +182,66 @@
       flex-wrap: wrap;
       gap: 0.5rem;
     }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.75rem;
+    }
+    .tabs a { color: var(--muted); text-decoration: none; }
+    .tabs a:hover { color: var(--ink); text-decoration: underline; }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.45rem 0.9rem;
+      border: 1px solid var(--ink);
+      border-radius: 6px;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .btn:hover { background: var(--ink); color: var(--paper); }
+    .btn.secondary { border-color: var(--line); color: var(--muted); font-weight: 400; }
+    .btn.secondary:hover { background: #efede6; color: var(--ink); }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <div class="eyebrow">Arbiter · Nota Técnica de Benchmark · Linux / Python 3.14</div>
-      <h1>Paralelo por padrão, serial só no conflito.</h1>
+      <nav class="tabs">
+        <a href="#install">Install</a>
+        <a href="https://github.com/neuralshade/Arbiter" target="_blank" rel="noopener">GitHub</a>
+        <a href="#contact">Contact</a>
+      </nav>
+      <div class="eyebrow">Arbiter · Benchmark Technical Note · Linux / Python 3.14</div>
+      <h1>Arbiter — async terminal with concurrency arbitration.</h1>
       <p class="lead">
-        Comparação de tempo real entre execução sequencial (<code>./script.sh</code>),
-        paralelismo cego (<code>xargs -P</code>) e <strong>Arbiter</strong> em testes rodados em sequência isolada.
+        Runs multiple commands in parallel by default, serializing only where causal
+        precedence or a resource conflict requires it. Below, a real-time comparison between
+        sequential execution (<code>./script.sh</code>), blind parallelism (<code>xargs -P</code>),
+        and <strong>Arbiter</strong> in tests run in isolated sequence.
       </p>
     </header>
 
     <div class="legend">
-      <span><i class="dot" style="background: var(--seq);"></i> Sequencial (<code>script.sh</code>)</span>
-      <span><i class="dot" style="background: var(--naive);"></i> Paralelo ingênuo (<code>P16</code>)</span>
-      <span><i class="dot" style="background: var(--naive-bad);"></i> Paralelo ingênuo (falhou / corrompeu)</span>
-      <span><i class="dot" style="background: var(--arbiter);"></i> Arbiter</span>
+      <span><i class="dot" style="background: var(--seq);"></i><span>Sequential (<code>script.sh</code>)</span></span>
+      <span><i class="dot" style="background: var(--naive);"></i><span>Naive parallel (<code>P16</code>)</span></span>
+      <span><i class="dot" style="background: var(--naive-bad);"></i><span>Naive parallel (failed / corrupted)</span></span>
+      <span><i class="dot" style="background: var(--arbiter);"></i><span>Arbiter</span></span>
     </div>
 
-    <!-- Gráfico 1: Stress Test 600 comandos -->
+    <!-- Chart 1: Stress Test 600 commands -->
     <div class="chart-card">
-      <div class="chart-title">Lote de 600 comandos em 150 diretórios aleatórios</div>
-      <div class="chart-sub">4 passos dependentes por diretório (serial no mesmo diretório, paralelo entre diretórios · <code>--jobs 32</code>)</div>
+      <div class="chart-title">Batch of 600 commands across 150 random directories</div>
+      <div class="chart-sub">4 dependent steps per directory (serial within the same directory, parallel across directories · <code>--jobs 32</code>)</div>
 
       <div class="bar-line">
         <span class="bar-name">./script.sh</span>
@@ -219,23 +255,23 @@
       </div>
     </div>
 
-    <!-- Gráfico 2: Matriz de 5 Níveis + Gap -->
+    <!-- Chart 2: 5-Level Matrix + Gap -->
     <div class="chart-card">
-      <div class="chart-title">Tempo por teste na matriz de cenários (quanto menor, melhor)</div>
-      <div class="chart-sub">Escala normalizada por cenário para comparar velocidade vs. integridade do resultado</div>
+      <div class="chart-title">Time per test in the scenario matrix (lower is better)</div>
+      <div class="chart-sub">Scale normalized per scenario to compare speed vs. result integrity</div>
 
       <div class="group">
         <div class="group-label">
-          <span>Nível 1 · 40 leituras independentes</span>
-          <small>sem conflito de recurso</small>
+          <span>Level 1 · 40 independent reads</span>
+          <small>no resource conflict</small>
         </div>
         <div class="bar-line">
-          <span class="bar-name">sequencial</span>
+          <span class="bar-name">sequential</span>
           <div class="track"><div class="fill" style="width: 100%; background: var(--seq);"></div></div>
           <span class="bar-val">2.58 s · OK</span>
         </div>
         <div class="bar-line">
-          <span class="bar-name">ingênuo P16</span>
+          <span class="bar-name">naive P16</span>
           <div class="track"><div class="fill" style="width: 9.3%; background: var(--naive);"></div></div>
           <span class="bar-val">0.24 s · OK</span>
         </div>
@@ -248,18 +284,18 @@
 
       <div class="group">
         <div class="group-label">
-          <span>Nível 2 · Precedência (<code>cargo build → cargo test</code> + 16 livres)</span>
-          <small>ordem causal obrigatória</small>
+          <span>Level 2 · Precedence (<code>cargo build → cargo test</code> + 16 free)</span>
+          <small>causal order required</small>
         </div>
         <div class="bar-line">
-          <span class="bar-name">sequencial</span>
+          <span class="bar-name">sequential</span>
           <div class="track"><div class="fill" style="width: 100%; background: var(--seq);"></div></div>
           <span class="bar-val">2.08 s · OK</span>
         </div>
         <div class="bar-line">
-          <span class="bar-name">ingênuo P16</span>
+          <span class="bar-name">naive P16</span>
           <div class="track"><div class="fill" style="width: 12%; background: var(--naive-bad);"></div></div>
-          <span class="bar-val tag-bad">0.25 s · QUEBROU</span>
+          <span class="bar-val tag-bad">0.25 s · BROKE</span>
         </div>
         <div class="bar-line">
           <span class="bar-name">arbiter</span>
@@ -270,16 +306,16 @@
 
       <div class="group">
         <div class="group-label">
-          <span>Nível 3 · Conflito de escrita (15 no mesmo arquivo + 15 livres)</span>
-          <small>esperado: contador = 15/15</small>
+          <span>Level 3 · Write conflict (15 to same file + 15 free)</span>
+          <small>expected: counter = 15/15</small>
         </div>
         <div class="bar-line">
-          <span class="bar-name">sequencial</span>
+          <span class="bar-name">sequential</span>
           <div class="track"><div class="fill" style="width: 100%; background: var(--seq);"></div></div>
           <span class="bar-val">1.64 s · 15/15</span>
         </div>
         <div class="bar-line">
-          <span class="bar-name">ingênuo P16</span>
+          <span class="bar-name">naive P16</span>
           <div class="track"><div class="fill" style="width: 11%; background: var(--naive-bad);"></div></div>
           <span class="bar-val tag-bad">0.18 s · 2/15</span>
         </div>
@@ -292,11 +328,11 @@
 
       <div class="group">
         <div class="group-label">
-          <span>Fluxo misto · <code>apt update → apt upgrade</code> + <code>cargo test</code> + <code>npm run lint</code></span>
-          <small>gap de transição: 0.08 ms</small>
+          <span>Mixed flow · <code>apt update → apt upgrade</code> + <code>cargo test</code> + <code>npm run lint</code></span>
+          <small>transition gap: 0.08 ms</small>
         </div>
         <div class="bar-line">
-          <span class="bar-name">sequencial</span>
+          <span class="bar-name">sequential</span>
           <div class="track"><div class="fill" style="width: 100%; background: var(--seq);"></div></div>
           <span class="bar-val">4.02 s</span>
         </div>
@@ -310,29 +346,50 @@
 
     <div class="two-col">
       <div class="chart-card" style="margin-bottom: 0;">
-        <div class="chart-title">Plano antes de executar</div>
-        <div class="chart-sub">Saída real do comando <code>arbiter plan</code></div>
-        <pre>PLANO · 4 comandos · 3 simultâneos, 1 aguardando
+        <div class="chart-title">Plan before execution</div>
+        <div class="chart-sub">Real output from the <code>arbiter plan</code> command</div>
+        <pre>PLAN · 4 commands · 3 simultaneous, 1 waiting
 [00:00 ────] [j1] sudo apt update    · apt-lists
-[ ⏳ espera ] [j2] sudo apt upgrade   ⚠ precedência
+[ ⏳ wait  ] [j2] sudo apt upgrade   ⚠ precedence
 [00:00 ────] [j3] cargo test         · fs:./target
 [00:00 ────] [j4] npm run lint       · fs:./src</pre>
       </div>
 
       <div class="chart-card" style="margin-bottom: 0;">
-        <div class="chart-title">Proteções validadas (Níveis 4 e 5)</div>
-        <div class="chart-sub">Regras automáticas sem intervenção manual</div>
+        <div class="chart-title">Validated protections (Levels 4 and 5)</div>
+        <div class="chart-sub">Automatic rules with no manual intervention</div>
         <ul class="notes">
-          <li><strong>Fallback <code>generic</code>:</strong> 10 scripts desconhecidos sem anotação protegidos em <code>0.47 s</code> (<code>10/10</code> íntegro).</li>
-          <li><strong>Inferência automática:</strong> 2.000 comandos sem <code>--resources</code> separaram 1.950 livres e serializaram só os 50 em <code>shared.log</code>.</li>
-          <li><strong>Política MCP (agente):</strong> tentativa de paralelizar <code>dpkg</code> retornou <code>CRITICAL_RESOURCE_LOCKED</code>.</li>
+          <li><strong><code>generic</code> fallback:</strong> 10 unknown scripts with no annotation protected in <code>0.47 s</code> (<code>10/10</code> intact).</li>
+          <li><strong>Automatic inference:</strong> 2,000 commands without <code>--resources</code> separated 1,950 free ones and serialized only the 50 targeting <code>shared.log</code>.</li>
+          <li><strong>MCP policy (agent):</strong> an attempt to parallelize <code>dpkg</code> returned <code>CRITICAL_RESOURCE_LOCKED</code>.</li>
         </ul>
       </div>
     </div>
 
+    <section id="install" class="chart-card" style="margin-top: 1.5rem;">
+      <div class="chart-title">Install</div>
+      <div class="chart-sub">Run this command in your terminal:</div>
+      <pre><code>curl -fsSL https://raw.githubusercontent.com/neuralshade/Arbiter/main/install.sh | bash</code></pre>
+      <p class="chart-sub" style="margin: 0.75rem 0 0;">Requires Linux and Python 3.11+.</p>
+      <div class="actions">
+        <a class="btn" href="https://github.com/neuralshade/Arbiter" target="_blank" rel="noopener">GitHub repository</a>
+        <a class="btn secondary" href="#contact">Contact</a>
+      </div>
+    </section>
+
+    <section id="contact" class="chart-card">
+      <div class="chart-title">Contact</div>
+      <div class="chart-sub" style="margin-bottom: 0;">
+        Questions, bug reports or feature requests — open an issue on GitHub.
+      </div>
+      <div class="actions">
+        <a class="btn" href="https://github.com/neuralshade/Arbiter/issues" target="_blank" rel="noopener">Open an issue</a>
+        <a class="btn secondary" href="https://github.com/neuralshade/Arbiter" target="_blank" rel="noopener">GitHub repository</a>
+      </div>
+    </section>
+
     <footer>
-      <span>Arbiter · Licença MIT · 11/11 testes <code>pytest</code> passando</span>
-      <span><code>python3 -m http.server -d site 8080</code></span>
+      <span>Arbiter · MIT License</span>
     </footer>
   </div>
 </body>
