@@ -1,10 +1,77 @@
-# Arbiter
+# Arbiter — terminal assíncrono com arbitragem de concorrência
 
 Protótipo de um **Terminal Assíncrono** com arbitragem de concorrência em Python 3.11+ (Linux).
-
 Executa múltiplos comandos em **paralelo por padrão**, serializando apenas onde há **precedência causal** (`precedence`) ou **conflito de recurso** (`exclusion`), com modelo **plan-then-run**, isolamento por **PTY + process group (`setsid`/`killpg`)**, política de autoridade (`human` vs `agent`), observador leve de escritas e dois front-ends sobre o mesmo núcleo (**CLI/TUI** e **servidor MCP**).
 
-## Instalação
+**Instalar** (requer Linux e Python 3.11+):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/neuralshade/Arbiter/main/install.sh | bash
+```
+
+[GitHub](https://github.com/neuralshade/Arbiter) · [Contato (Issues)](https://github.com/neuralshade/Arbiter/issues) · [Licença MIT](LICENSE)
+
+## Benchmarks
+
+Comparação em tempo real entre execução sequencial (`./script.sh`), paralelismo ingênuo (`xargs -P16`) e o **Arbiter**, em testes rodados em sequência isolada. Escala normalizada por cenário — menor é melhor.
+
+### Lote de 600 comandos em 150 diretórios aleatórios
+
+```text
+./script.sh            ████████████████████████████ 69.97 s
+arbiter CLI            █                            3.10 s (22.59x)
+```
+
+### Nível 1 · 40 leituras independentes (sem conflito)
+
+```text
+sequencial             ████████████████████████████ 2.58 s · OK
+paralelo ingênuo P16   ███                          0.24 s · OK
+arbiter                ███                          0.24 s · OK
+```
+
+### Nível 2 · Precedência (`cargo build → cargo test` + 16 livres)
+
+```text
+sequencial             ████████████████████████████ 2.08 s · OK
+paralelo ingênuo P16   ███                          0.25 s · QUEBROU
+arbiter                ████                         0.27 s · OK
+```
+
+### Nível 3 · Conflito de escrita (15 no mesmo arquivo + 15 livres)
+
+```text
+sequencial             ████████████████████████████ 1.64 s · 15/15
+paralelo ingênuo P16   ███                          0.18 s · 2/15
+arbiter                ████████████                 0.69 s · 15/15
+```
+
+### Fluxo misto · `apt update → apt upgrade` + `cargo test` + `npm run lint`
+
+```text
+sequencial             ████████████████████████████ 4.02 s
+arbiter                ██████████████               2.01 s (2.00x)
+```
+
+### Plano antes da execução
+
+Saída real de `arbiter plan` (detalhes no "Uso rápido" abaixo):
+
+```text
+PLAN · 4 commands · 3 simultaneous, 1 waiting
+[00:00 ────] [j1] sudo apt update    · apt-lists
+[ ⏳ wait  ] [j2] sudo apt upgrade   ⚠ precedence
+[00:00 ────] [j3] cargo test         · fs:./target
+[00:00 ────] [j4] npm run lint       · fs:./src
+```
+
+### Proteções validadas (Níveis 4 e 5)
+
+- **Fallback `generic`:** 10 scripts desconhecidos sem anotação protegidos em `0.47 s` (`10/10` intactos).
+- **Inferência automática:** 2.000 comandos sem `--resources` separaram 1.950 livres e serializaram só os 50 de `shared.log`.
+- **Política MCP (agente):** tentativa de paralelizar `dpkg` retornou `CRITICAL_RESOURCE_LOCKED`.
+
+## Instalação (desenvolvimento, a partir do código-fonte)
 
 ```bash
 uv venv .venv
