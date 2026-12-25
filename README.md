@@ -1,9 +1,9 @@
 # Arbiter — terminal assíncrono com arbitragem de concorrência
 
-Protótipo de um **Terminal Assíncrono** com arbitragem de concorrência em Python 3.11+ (Linux).
+Protótipo de um **Terminal Assíncrono** com arbitragem de concorrência em Rust (Linux).
 Executa múltiplos comandos em **paralelo por padrão**, serializando apenas onde há **precedência causal** (`precedence`) ou **conflito de recurso** (`exclusion`), com modelo **plan-then-run**, isolamento por **PTY + process group (`setsid`/`killpg`)**, política de autoridade (`human` vs `agent`), observador leve de escritas e dois front-ends sobre o mesmo núcleo (**CLI/TUI** e **servidor MCP**).
 
-**Instalar** (requer Linux e Python 3.11+):
+**Instalar** (requer Linux e Rust/Cargo):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/neuralshade/Arbiter/main/install.sh | bash
@@ -74,9 +74,8 @@ PLAN · 4 commands · 3 simultaneous, 1 waiting
 ## Instalação (desenvolvimento, a partir do código-fonte)
 
 ```bash
-uv venv .venv
-source .venv/bin/activate
-uv pip install -e ".[dev]"
+cargo build --release
+cargo install --path .
 ```
 
 ## Uso rápido (CLI)
@@ -92,7 +91,7 @@ arbiter run "cargo test" "npm run lint"
 arbiter run --yes --jobs 4 --file batch.txt
 printf "echo a --resources=cpu\necho b --resources=cpu\n" | arbiter run --yes
 
-# 4. Abrir interface TUI (Textual)
+# 4. Abrir interface TUI (Ratatui)
 arbiter run --tui "cargo test" "npm run lint"
 
 # 5. Consultar status, logs de um job e trilha de auditoria
@@ -126,26 +125,24 @@ Ferramentas expostas (JSON não-interativo):
 - NUNCA passe `permanent=true` — decisões permanentes em `profiles.toml` / `async.toml` exigem `actor="human"`.
 ```
 
-## Testes e Demonstração
+## Testes
 
 ```bash
-pytest -v
-python examples/demo.py
+cargo test
 ```
 
 ## Suposições adotadas no protótipo
 - `npm run lint` é classificado com leitura em `fs:./src` (sem escrita), permitindo paralelismo imediato com `cargo test` (`fs:./target`, `cpu`) e `apt update` (`apt-lists`).
 - Comandos desconhecidos (`generic`) serializam conservadoramente em `fs:<cwd>` até receberem `--resources=...` ou regra explícita em `async.toml`.
-- `mcp` SDK 2.x renomeou `FastMCP` para `MCPServer`; `mcp_server.py` faz fallback automático para compatibilidade v1/v2.
 
 ## Arquitetura dos módulos
 
-- `src/arbiter/parser.py` — `shlex.split`, `VAR=val`, `sudo`, `--resources=...`, fallback `/bin/sh -c`.
-- `src/arbiter/resources.py` — classificação por perfil, inferência automática de caminhos/redirecionamentos e granularidade de recursos.
-- `src/arbiter/graph.py` — construção do grafo, arestas `precedence`/`exclusion`, `topo_sort` e plano Gantt.
-- `src/arbiter/scheduler.py` — `asyncio` + `pty.openpty()` + `start_new_session=True` + `os.killpg`.
-- `src/arbiter/policy.py` — leitura/escrita TOML (`~/.config/arbiter/profiles.toml` e `./async.toml`) e regras de autoridade.
-- `src/arbiter/audit.py` — log JSONL em `~/.local/state/arbiter/audit.jsonl`.
-- `src/arbiter/observer.py` — snapshot de `mtime_ns`/`size` em `writes` declarados e detecção de colisão.
-- `src/arbiter/cli.py` — CLI + TUI (`textual`).
-- `src/arbiter/mcp_server.py` — servidor MCP não-interativo.
+- `src/parser.rs` — tokenização POSIX, `VAR=val`, `sudo`, `--resources=...`, redirecionamentos e fallback `/bin/sh -c`.
+- `src/resources.rs` — classificação por perfil, inferência automática de caminhos/redirecionamentos e granularidade de recursos.
+- `src/graph.rs` — construção do grafo, arestas `precedence`/`exclusion`, `topo_sort` e plano Gantt.
+- `src/scheduler.rs` — `tokio` + `libc::openpty` + `setsid` + `AsyncFd` + `killpg`.
+- `src/policy.rs` — leitura/escrita TOML (`~/.config/arbiter/profiles.toml` e `./async.toml`) e regras de autoridade.
+- `src/audit.rs` — log JSONL em `~/.local/state/arbiter/audit.jsonl`.
+- `src/observer.rs` — snapshot de `mtime_ns`/`size` em `writes` declarados e detecção de colisão.
+- `src/cli.rs` e `src/tui.rs` — CLI (`clap`) + TUI (`ratatui` + `crossterm`).
+- `src/mcp_server.rs` e `src/bin/arbiter_mcp.rs` — servidor MCP JSON-RPC 2.0 sobre stdio.
