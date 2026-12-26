@@ -524,3 +524,6 @@ pub fn format_plan(graph: &ExecutionGraph) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod conflicts;
