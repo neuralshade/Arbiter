@@ -8,8 +8,9 @@ mod indexed;
 #[path = "support/planning.rs"]
 mod planning;
 mod support;
+use arbiter::graph::bench::build_graph_all_pairs;
 use arbiter::graph::bench::{build_nodes, materialize_precedence, PrecedenceRule, RULES};
-use arbiter::graph::{build_graph, Actor, Edge, EdgeAction, EdgeKind, ExecutionGraph};
+use arbiter::graph::{Actor, Edge, EdgeAction, EdgeKind, ExecutionGraph};
 use clap::Parser;
 use std::{collections::BTreeMap, num::NonZeroUsize, process::Command, time::Instant};
 
@@ -33,15 +34,15 @@ const CASES: &[(&str, &str)] = &[
     ("resource", "known"),
     ("resource", "lazy"),
     ("resource", "carry"),
-    ("resource", "production"),
+    ("resource", "original"),
     ("resource4", "known"),
     ("resource4", "lazy"),
     ("resource4", "carry"),
-    ("resource4", "production"),
+    ("resource4", "original"),
     ("cargo-shared", "known"),
     ("cargo-shared", "lazy"),
     ("cargo-shared", "carry"),
-    ("cargo-shared", "production"),
+    ("cargo-shared", "original"),
 ];
 const RULE: &str = "cargo build → cargo test";
 
@@ -102,9 +103,9 @@ fn sample(n: usize, case: &str, method: &str) {
     let count = n * (n - 1) / 2;
     let before = rss();
     let start = Instant::now();
-    let (graph, edge_time) = if method == "production" {
+    let (graph, edge_time) = if method == "original" {
         (
-            build_graph(&commands, Some("/tmp"), Some(&env), Actor::Human, None).unwrap(),
+            build_graph_all_pairs(&commands, Some("/tmp"), Some(&env), Actor::Human, None).unwrap(),
             None,
         )
     } else if matches!(method, "lazy" | "carry") {

@@ -9,8 +9,9 @@ mod planning;
 use indexed::{indexed, prepare_lazy, Conflicts, Matches, Table};
 mod support;
 
+use arbiter::graph::bench::build_graph_all_pairs;
 use arbiter::graph::bench::{build_nodes, precedence_reason, PrecedenceRule, RULES};
-use arbiter::graph::{build_graph, Actor, EdgeKind, ExecutionGraph, JobNode};
+use arbiter::graph::{Actor, EdgeKind, ExecutionGraph, JobNode};
 use clap::Parser;
 use planning::scan_precedence;
 use std::collections::BTreeMap;
@@ -163,7 +164,8 @@ fn sample(commands: &[String], method: Method) {
     if matches!(method, Original) {
         let env = env();
         let t = Instant::now();
-        let graph = build_graph(commands, Some("/tmp"), Some(&env), Actor::Human, None).unwrap();
+        let graph =
+            build_graph_all_pairs(commands, Some("/tmp"), Some(&env), Actor::Human, None).unwrap();
         let elapsed = t.elapsed();
         // The original planner interleaves the phases. Leave those fields blank.
         emit(&graph, &format!(",,,,{}", elapsed.as_nanos()));
@@ -419,7 +421,7 @@ fn main() {
             continue;
         }
         matched = true;
-        let graph = build_graph(
+        let graph = build_graph_all_pairs(
             &commands(case, n),
             Some("/tmp"),
             Some(&env()),

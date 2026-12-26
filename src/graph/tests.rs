@@ -12,6 +12,19 @@ fn compare_all_pairs(commands: &[String], overrides: Option<&HashMap<String, Res
         overrides,
     )
     .unwrap();
+    let original = reference::build_graph_all_pairs(
+        commands,
+        Some("/tmp"),
+        Some(&BTreeMap::new()),
+        Actor::Human,
+        overrides,
+    )
+    .unwrap();
+    assert_eq!(graph.node_map, original.node_map);
+    assert_eq!(
+        serde_json::to_vec(&graph.edges).unwrap(),
+        serde_json::to_vec(&original.edges).unwrap()
+    );
     assert_eq!(graph.nodes.len(), commands.len());
     assert_eq!(graph.node_map.len(), commands.len());
     let mut edges = graph.edges.iter();

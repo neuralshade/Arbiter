@@ -2,10 +2,11 @@
 //! cargo bench --features bench-internals --bench precedence -- --repeat 8
 
 mod support;
+use arbiter::graph::bench::build_graph_all_pairs;
 use arbiter::graph::bench::{
     build_nodes, exclusion_edge, materialize_precedence, precedence_edge, precedence_reason,
 };
-use arbiter::graph::{build_graph, Actor, EdgeKind, ExecutionGraph};
+use arbiter::graph::{Actor, EdgeKind, ExecutionGraph};
 #[path = "support/planning.rs"]
 mod planning;
 use clap::Parser;
@@ -111,7 +112,8 @@ fn resource_first(commands: &[String], env: &Env, mode: Mode) -> (ExecutionGraph
 
 fn production(commands: &[String], env: &Env) -> (ExecutionGraph, Timing) {
     let t = Instant::now();
-    let graph = build_graph(commands, Some("/tmp"), Some(env), Actor::Human, None).unwrap();
+    let graph =
+        build_graph_all_pairs(commands, Some("/tmp"), Some(env), Actor::Human, None).unwrap();
     (
         graph,
         Timing {

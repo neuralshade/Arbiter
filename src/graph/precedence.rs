@@ -1,7 +1,5 @@
 //! Match forward precedence pairs in declaration order.
-#[cfg(test)]
-use super::JobNode;
-use super::ParsedCommand;
+use super::{JobNode, ParsedCommand};
 
 #[derive(Clone, Copy)]
 pub struct PrecedenceRule {
@@ -87,10 +85,8 @@ pub(super) const PRECEDENCE_RULES: &[PrecedenceRule] = &[
     },
 ];
 
-#[cfg(test)]
 pub(super) type Matches = Vec<Vec<(usize, &'static str)>>;
 
-#[cfg(test)]
 pub(super) fn discover(nodes: &[JobNode], rules: &[PrecedenceRule]) -> Matches {
     let mut rows = vec![Vec::new(); nodes.len()];
     for rule in rules {
@@ -129,7 +125,7 @@ pub(super) fn discover(nodes: &[JobNode], rules: &[PrecedenceRule]) -> Matches {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::{build_nodes, Actor};
+    use crate::graph::{planning::build_nodes, Actor};
     use std::collections::BTreeMap;
 
     #[test]

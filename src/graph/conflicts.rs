@@ -80,7 +80,7 @@ pub(super) fn discover<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::{build_nodes, Actor};
+    use crate::graph::{planning::build_nodes, Actor};
     use std::collections::BTreeMap;
 
     #[test]
