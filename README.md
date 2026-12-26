@@ -73,7 +73,21 @@ PLAN · 4 commands · 3 simultaneous, 1 waiting
 - **Inferência automática:** 2.000 comandos sem `--resources` separaram 1.950 livres e serializaram só os 50 de `shared.log`.
 - **Política MCP (agente):** tentativa de paralelizar `dpkg` retornou `CRITICAL_RESOURCE_LOCKED`.
 
-## Benchmark interno de planejamento
+## Benchmarks internos de planejamento
+
+### Custo de um grafo denso
+
+O [benchmark de grafos densos](benches/dense_graph.rs) compara o planejador original, o Lazy Indexed, a variante Carry e a construção direta com todas as arestas conhecidas de antemão. A construção direta reserva espaço para os `n(n-1)/2` pares e já conhece o tipo, o motivo e os recursos de cada aresta.
+
+Os casos incluem um ou quatro recursos compartilhados e uma sequência de `cargo build` seguida de `cargo test` em que a precedência prevalece entre os grupos. O caso só de precedência usa uma regra sintética e compara Lazy Indexed, Carry e construção direta. O benchmark alterna a ordem dos métodos e verifica cada aresta após a medição.
+
+```bash
+cargo bench --locked --features bench-internals --bench dense_graph -- --jobs 1000 --repeat 4 > dense.csv
+```
+
+Cada amostra roda em um processo separado. No Linux, o CSV inclui a memória residente antes e depois da construção e o pico do processo em KiB. Com 2.000 tarefas e quatro recursos compartilhados, o pico pode ultrapassar 1 GiB.
+
+### Etapas do planejamento
 
 O [benchmark do grafo](benches/graph_planning.rs) mede o custo de cada etapa do planejamento dentro do Arbiter. Os sete cenários usam comandos sintéticos e recursos explícitos, sem executar os comandos nem comparar programas externos.
 
@@ -82,6 +96,69 @@ cargo bench --bench graph_planning -- --repeat 3 > graph.csv
 ```
 
 O CSV contém uma linha por cenário e repetição, com tempos em microssegundos e pico de memória em KiB no Linux. A formatação do plano inclui uma nova ordenação topológica. A coluna `audit_scan_us` mede apenas a busca das arestas de cada comando.
+
+### Conflitos de recursos sem precedência
+
+O [experimento de conflitos](benches/resource_conflicts.rs) compara a varredura de todos os pares com um índice de comandos por recurso. As duas variantes recebem os mesmos nós já classificados e aplicam o mesmo teste de conflito. O tempo inclui a construção do índice na variante indexada. O planejador normal valida os cenários fora da medição. O experimento rejeita qualquer aresta de precedência ou diferença no conteúdo ou na ordem das arestas.
+
+```bash
+cargo bench --bench resource_conflicts -- --repeat 5 > conflicts.csv
+```
+
+Cada linha registra uma medição em nanossegundos após o aquecimento. Na variante indexada, `pair_visits` conta uma visita por recurso compartilhado, `unique_candidates` conta os pares distintos examinados e `edges` conta as arestas geradas.
+
+### Precedência após conflitos de recursos
+
+O [experimento de precedência](benches/precedence.rs) compara a construção completa do grafo em quatro variantes. A aplicação continua usando a primeira.
+
+- **Padrão** verifica a precedência antes dos conflitos em cada par.
+- **Skip** indexa leitores, escritores e recursos serializados, cria as exclusões e verifica a precedência apenas nos pares restantes.
+- **Replace** usa o mesmo índice e verifica a precedência em todos os pares. Quando as duas regras se aplicam, a aresta de precedência substitui a exclusão.
+- **Deferred** guarda apenas os índices dos candidatos e referências aos nomes das regras correspondentes. A mesclagem escolhe o tipo de cada aresta antes de construir o objeto `Edge`, dando prioridade à precedência.
+
+```bash
+cargo bench --features bench-internals --bench precedence -- --repeat 8 > precedence.csv
+```
+
+A opção `bench-internals` expõe as rotinas compartilhadas para o benchmark. A cada quatro repetições, cada variante ocupa cada posição uma vez. O benchmark valida a ordem e os campos de todas as arestas após a medição. Apenas Skip admite diferenças nas arestas em que as duas regras se aplicam.
+
+Os tempos totais em nanossegundos são `baseline_ns`, `total_ns` (Skip), `replace_total_ns` e `deferred_total_ns`. Em Deferred, a coluna `deferred_merge_ns` inclui a criação das arestas finais. A diferença entre `replace_edges_built` e `deferred_edges_built` indica quantos objetos `Edge` deixaram de ser criados.
+
+### Avaliação das regras de precedência
+
+O [experimento de correspondência de regras](benches/rule_matching.rs) mantém o índice de recursos e a criação adiada das arestas de Deferred. Ele varia apenas a descoberta de precedências.
+
+- **Deferred** aplica as regras na ordem original a cada par de comandos.
+- **Cached** guarda os resultados booleanos por regra e comando e consulta as tabelas para cada par.
+- **Indexed** guarda os índices dos comandos que satisfazem cada predicado. Para cada origem, percorre apenas os destinos correspondentes que vêm depois dela. A ordenação estável mantém a prioridade da primeira regra aplicável.
+
+Cached e Indexed avaliam os dois predicados de cada regra para todos os comandos, inclusive quando não há origens ou destinos. As tabelas duram uma construção do grafo.
+
+```bash
+cargo bench --locked --features bench-internals --bench rule_matching -- --repeat 6 > rules.csv
+```
+
+Cada medição roda em um processo separado. O processo principal compara os nós e as arestas com o planejador padrão e calcula os contadores de operações fora da medição. A coluna `prepare_ns` inclui a criação das tabelas, `discovery_ns` inclui a busca e o descarte das tabelas e `total_ns` cobre a construção completa. No Linux, `peak_kib` registra o pico de memória residente do processo antes de serializar o grafo. Use `--case reversed` após `--` para selecionar um cenário.
+
+### Avaliação sob demanda dos destinos
+
+Com `--lazy`, o mesmo benchmark compara o planejador padrão (`original`), Indexed e Indexed com avaliação sob demanda (`lazy`). Na última variante, cada regra avalia todas as origens. Se houver uma origem, a busca por destinos começa logo depois da primeira origem encontrada. Sem origens, nenhum destino é avaliado.
+
+```bash
+cargo bench --locked --features bench-internals --bench rule_matching -- --lazy --repeat 6 > lazy.csv
+```
+
+O cenário `late-src` coloca a única origem na penúltima posição. A coluna `dst_calls` indica as avaliações de destino feitas por cada estratégia. Já `dst_hits` conta todos os destinos possíveis, inclusive os que a avaliação sob demanda pode ignorar. O planejador padrão intercala as etapas de construção, por isso o CSV registra só o tempo total para ele.
+
+### Reutilização dos conflitos descobertos
+
+Com `--carry`, o benchmark compara o planejador padrão, Lazy Indexed e Carry. As duas variantes indexadas usam as mesmas regras de precedência. Lazy Indexed guarda os pares e recalcula a interseção dos recursos ao criar cada exclusão. Carry guarda o destino e o identificador de cada recurso em conflito. Os identificadores seguem a ordem alfabética das chaves. Ao mesclar os pares, Carry copia os nomes dos recursos somente para as exclusões que permanecem após a verificação de precedência.
+
+```bash
+cargo bench --locked --features bench-internals --bench rule_matching -- --carry --repeat 6 > carry.csv
+```
+
+Compare `resource_ns` (indexação e ordenação dos conflitos), `materialize_ns` (mesclagem e criação das arestas), `total_ns` e `peak_kib`. Vários recursos em conflito no mesmo par aumentam o espaço temporário usado por Carry.
 
 ## Instalação (desenvolvimento, a partir do código-fonte)
 

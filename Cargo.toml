@@ -21,6 +21,28 @@ path = "src/bin/arbiter_mcp.rs"
 name = "graph_planning"
 harness = false
 
+[[bench]]
+name = "resource_conflicts"
+harness = false
+
+[[bench]]
+name = "precedence"
+harness = false
+required-features = ["bench-internals"]
+
+[[bench]]
+name = "rule_matching"
+harness = false
+required-features = ["bench-internals"]
+
+[[bench]]
+name = "dense_graph"
+harness = false
+required-features = ["bench-internals"]
+
+[features]
+bench-internals = []
+
 [dependencies]
 chrono = { version = "0.4", features = ["clock"] }
 clap = { version = "4", features = ["derive"] }

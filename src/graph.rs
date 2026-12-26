@@ -84,12 +84,7 @@ impl Edge {
     }
 }
 
-struct PrecedenceRule {
-    name: &'static str,
-    same_cwd: bool,
-    match_src: fn(&ParsedCommand) -> bool,
-    match_dst: fn(&ParsedCommand) -> bool,
-}
+use planning::PrecedenceRule;
 
 fn sub(p: &ParsedCommand) -> &str {
     p.args
@@ -267,115 +262,163 @@ pub fn build_graph(
     actor: Actor,
     resource_overrides: Option<&HashMap<String, ResourceSpec>>,
 ) -> Result<ExecutionGraph, String> {
-    let raw_cwd = match cwd {
-        Some(c) => c.to_string(),
-        None => std::env::current_dir()
-            .map_err(|e| format!("Failed to get cwd: {e}"))?
-            .to_string_lossy()
-            .into_owned(),
-    };
-    let effective_cwd = norm_path_str(Path::new(&raw_cwd));
-
-    let env_snapshot: BTreeMap<String, String> = match base_env {
-        Some(e) => e.clone(),
-        None => std::env::vars().collect(),
-    };
-
-    let mut nodes = Vec::with_capacity(commands.len());
-    for (idx, raw) in commands.iter().enumerate() {
-        let parsed = parse_command(raw)?;
-        let cls = classify_command(&parsed, &effective_cwd);
-        let mut job_env = env_snapshot.clone();
-        for (k, v) in &parsed.env_overrides {
-            job_env.insert(k.clone(), v.clone());
-        }
-        nodes.push(JobNode {
-            id: format!("j{}", idx + 1),
-            index: idx,
-            raw: raw.clone(),
-            parsed,
-            cwd: effective_cwd.clone(),
-            env: job_env,
-            actor,
-            profile: cls.profile,
-            reads: cls.reads,
-            writes: cls.writes,
-            serializes_on: cls.serializes_on,
-            parallel_resources: cls.parallel_resources,
-            display_resources: cls.display_resources,
-        });
-    }
-
+    let nodes = build_nodes(commands, cwd, base_env, actor)?;
     let mut edges = Vec::new();
     for i in 0..nodes.len() {
         for j in (i + 1)..nodes.len() {
             let a = &nodes[i];
             let b = &nodes[j];
 
-            // 1. Check precedence rules (A -> B)
-            let mut prec_reason = None;
-            for rule in PRECEDENCE_RULES {
-                if rule.same_cwd && a.cwd != b.cwd {
-                    continue;
-                }
-                if (rule.match_src)(&a.parsed) && (rule.match_dst)(&b.parsed) {
-                    prec_reason = Some(rule.name);
-                    break;
-                }
-            }
-
-            if let Some(reason) = prec_reason {
-                edges.push(Edge {
-                    src: a.id.clone(),
-                    dst: b.id.clone(),
-                    kind: EdgeKind::Precedence,
-                    reason: reason.to_string(),
-                    shared_resources: Vec::new(),
-                    overridable: false,
-                    resolved_action: Some(EdgeAction::Serial),
-                    decided_by: None,
-                    decision_reason: None,
-                });
-                continue;
-            }
-
-            // 2. Check exclusion (shared serialized resources or read/write conflicts)
-            let mut conflict_set = BTreeSet::new();
-            for r in a.serializes_on.intersection(&b.serializes_on) {
-                conflict_set.insert(r.clone());
-            }
-            for r in a.writes.intersection(&b.writes) {
-                conflict_set.insert(r.clone());
-            }
-            for r in a.writes.intersection(&b.reads) {
-                conflict_set.insert(r.clone());
-            }
-            for r in a.reads.intersection(&b.writes) {
-                conflict_set.insert(r.clone());
-            }
-
-            let conflict_res: Vec<String> = conflict_set
-                .into_iter()
-                .filter(|r| !is_parallel_resource(r, resource_overrides))
-                .collect();
-
-            if !conflict_res.is_empty() {
-                edges.push(Edge {
-                    src: a.id.clone(),
-                    dst: b.id.clone(),
-                    kind: EdgeKind::Exclusion,
-                    reason: format!("shared resource: {}", conflict_res.join(", ")),
-                    shared_resources: conflict_res,
-                    overridable: true,
-                    resolved_action: None,
-                    decided_by: None,
-                    decision_reason: None,
-                });
+            if let Some(edge) =
+                precedence_edge(a, b).or_else(|| exclusion_edge(a, b, resource_overrides))
+            {
+                edges.push(edge);
             }
         }
     }
-
     Ok(ExecutionGraph::new(nodes, edges))
+}
+
+// Keep the production and experimental planners on the same classification
+// and pair semantics without exposing planner internals in normal builds.
+use planning::{build_nodes, exclusion_edge, precedence_edge};
+
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub mod bench {
+    pub use super::planning::PrecedenceRule;
+    pub const RULES: &[PrecedenceRule] = super::PRECEDENCE_RULES;
+    pub use super::planning::{
+        build_nodes, exclusion_edge, materialize_precedence, precedence_edge, precedence_reason,
+    };
+}
+
+mod planning {
+    use super::*;
+
+    #[derive(Clone, Copy)]
+    pub struct PrecedenceRule {
+        pub name: &'static str,
+        pub same_cwd: bool,
+        pub match_src: fn(&ParsedCommand) -> bool,
+        pub match_dst: fn(&ParsedCommand) -> bool,
+    }
+
+    pub fn build_nodes(
+        commands: &[String],
+        cwd: Option<&str>,
+        base_env: Option<&BTreeMap<String, String>>,
+        actor: Actor,
+    ) -> Result<Vec<JobNode>, String> {
+        let raw_cwd = match cwd {
+            Some(c) => c.to_string(),
+            None => std::env::current_dir()
+                .map_err(|e| format!("Failed to get cwd: {e}"))?
+                .to_string_lossy()
+                .into_owned(),
+        };
+        let effective_cwd = norm_path_str(Path::new(&raw_cwd));
+
+        let env_snapshot: BTreeMap<String, String> = match base_env {
+            Some(e) => e.clone(),
+            None => std::env::vars().collect(),
+        };
+
+        let mut nodes = Vec::with_capacity(commands.len());
+        for (idx, raw) in commands.iter().enumerate() {
+            let parsed = parse_command(raw)?;
+            let cls = classify_command(&parsed, &effective_cwd);
+            let mut job_env = env_snapshot.clone();
+            for (k, v) in &parsed.env_overrides {
+                job_env.insert(k.clone(), v.clone());
+            }
+            nodes.push(JobNode {
+                id: format!("j{}", idx + 1),
+                index: idx,
+                raw: raw.clone(),
+                parsed,
+                cwd: effective_cwd.clone(),
+                env: job_env,
+                actor,
+                profile: cls.profile,
+                reads: cls.reads,
+                writes: cls.writes,
+                serializes_on: cls.serializes_on,
+                parallel_resources: cls.parallel_resources,
+                display_resources: cls.display_resources,
+            });
+        }
+
+        Ok(nodes)
+    }
+
+    pub fn precedence_edge(a: &JobNode, b: &JobNode) -> Option<Edge> {
+        precedence_reason(a, b).map(|reason| materialize_precedence(a, b, reason))
+    }
+
+    pub fn precedence_reason(a: &JobNode, b: &JobNode) -> Option<&'static str> {
+        for rule in PRECEDENCE_RULES {
+            if rule.same_cwd && a.cwd != b.cwd {
+                continue;
+            }
+            if (rule.match_src)(&a.parsed) && (rule.match_dst)(&b.parsed) {
+                return Some(rule.name);
+            }
+        }
+
+        None
+    }
+
+    pub fn materialize_precedence(a: &JobNode, b: &JobNode, reason: &str) -> Edge {
+        Edge {
+            src: a.id.clone(),
+            dst: b.id.clone(),
+            kind: EdgeKind::Precedence,
+            reason: reason.to_string(),
+            shared_resources: Vec::new(),
+            overridable: false,
+            resolved_action: Some(EdgeAction::Serial),
+            decided_by: None,
+            decision_reason: None,
+        }
+    }
+
+    pub fn exclusion_edge(
+        a: &JobNode,
+        b: &JobNode,
+        resource_overrides: Option<&HashMap<String, ResourceSpec>>,
+    ) -> Option<Edge> {
+        let mut conflict_set = BTreeSet::new();
+        for r in a.serializes_on.intersection(&b.serializes_on) {
+            conflict_set.insert(r.clone());
+        }
+        for r in a.writes.intersection(&b.writes) {
+            conflict_set.insert(r.clone());
+        }
+        for r in a.writes.intersection(&b.reads) {
+            conflict_set.insert(r.clone());
+        }
+        for r in a.reads.intersection(&b.writes) {
+            conflict_set.insert(r.clone());
+        }
+
+        let conflict_res: Vec<String> = conflict_set
+            .into_iter()
+            .filter(|r| !is_parallel_resource(r, resource_overrides))
+            .collect();
+
+        (!conflict_res.is_empty()).then(|| Edge {
+            src: a.id.clone(),
+            dst: b.id.clone(),
+            kind: EdgeKind::Exclusion,
+            reason: format!("shared resource: {}", conflict_res.join(", ")),
+            shared_resources: conflict_res,
+            overridable: true,
+            resolved_action: None,
+            decided_by: None,
+            decision_reason: None,
+        })
+    }
 }
 
 pub fn format_plan(graph: &ExecutionGraph) -> Result<String, String> {

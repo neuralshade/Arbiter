@@ -123,9 +123,8 @@ fn precedence_with_and_without_shared_resources() {
     compare_all_pairs(&commands, None);
 }
 
-#[test]
-fn mixed_access_modes_and_overrides() {
-    let overrides = [("a", ResourceMode::Parallel), ("cpu", ResourceMode::Serial)]
+fn overrides() -> HashMap<String, ResourceSpec> {
+    [("a", ResourceMode::Parallel), ("cpu", ResourceMode::Serial)]
         .into_iter()
         .map(|(name, mode)| {
             (
@@ -137,7 +136,12 @@ fn mixed_access_modes_and_overrides() {
                 },
             )
         })
-        .collect();
+        .collect()
+}
+
+#[test]
+fn mixed_access_modes_and_overrides() {
+    let overrides = overrides();
     let mut commands = [
         "true --resources=r:a,r:b",
         "true --resources=w:b,w:a",
@@ -159,4 +163,59 @@ fn mixed_access_modes_and_overrides() {
         compare_all_pairs(&commands, Some(&overrides));
         commands.rotate_left(1);
     }
+}
+
+#[test]
+fn seeded_batches_match_the_exhaustive_scan() {
+    let pool = [
+        "true --resources=r:z,r:a",
+        "true --resources=w:z,r:a,w:a",
+        "true --resources=w:a,w:z,w:b",
+        "true --resources=w:cpu",
+        "true --resources=r:cpu",
+        "true --resources=r:b",
+        "cargo clean",
+        "cargo check",
+        "cargo test",
+        "cargo build",
+        "cargo test --resources=b,z",
+        "cargo build --resources=z,b",
+        "apt update",
+        "apt-get install example",
+        "npm ci",
+        "npm test",
+        "git fetch",
+        "git pull",
+        "touch ./file",
+        "cat file",
+    ];
+    let overrides = overrides();
+    // Fixed seeds exercise repeated jobs and both directions of each access mode.
+    for seed in 1..=64_u32 {
+        let mut state = seed;
+        let commands: Vec<_> = (0..24)
+            .map(|_| {
+                state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                pool[(state >> 16) as usize % pool.len()].to_owned()
+            })
+            .collect();
+        compare_all_pairs(&commands, None);
+        compare_all_pairs(&commands, Some(&overrides));
+    }
+}
+
+#[test]
+fn serial_only_profiles_conflict_with_writers_and_each_other() {
+    let commands = ["cargo clean", "cargo check", "cargo clean"].map(String::from);
+    compare_all_pairs(&commands, None);
+    let graph = build_graph(
+        &commands,
+        Some("/tmp"),
+        Some(&BTreeMap::new()),
+        Actor::Human,
+        None,
+    )
+    .unwrap();
+    assert!(graph.nodes[0].writes.is_empty());
+    assert_eq!(graph.edges.len(), 3);
 }
