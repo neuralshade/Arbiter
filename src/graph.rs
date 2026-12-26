@@ -84,83 +84,8 @@ impl Edge {
     }
 }
 
-use planning::PrecedenceRule;
-
-fn sub(p: &ParsedCommand) -> &str {
-    p.args
-        .iter()
-        .find(|a| !a.starts_with('-'))
-        .map(|s| s.as_str())
-        .unwrap_or("")
-}
-
-fn npm_script(p: &ParsedCommand) -> &str {
-    let non_flags: Vec<&str> = p
-        .args
-        .iter()
-        .filter(|a| !a.starts_with('-'))
-        .map(|s| s.as_str())
-        .collect();
-    non_flags.get(1).copied().unwrap_or("")
-}
-
-const PRECEDENCE_RULES: &[PrecedenceRule] = &[
-    PrecedenceRule {
-        name: "apt update → apt upgrade/install",
-        same_cwd: false,
-        match_src: |p| matches!(p.primary_bin.as_str(), "apt" | "apt-get") && sub(p) == "update",
-        match_dst: |p| {
-            matches!(p.primary_bin.as_str(), "apt" | "apt-get")
-                && matches!(
-                    sub(p),
-                    "upgrade" | "install" | "dist-upgrade" | "full-upgrade"
-                )
-        },
-    },
-    PrecedenceRule {
-        name: "terraform init → terraform plan",
-        same_cwd: true,
-        match_src: |p| p.primary_bin == "terraform" && sub(p) == "init",
-        match_dst: |p| p.primary_bin == "terraform" && sub(p) == "plan",
-    },
-    PrecedenceRule {
-        name: "terraform plan → terraform apply",
-        same_cwd: true,
-        match_src: |p| p.primary_bin == "terraform" && sub(p) == "plan",
-        match_dst: |p| p.primary_bin == "terraform" && sub(p) == "apply",
-    },
-    PrecedenceRule {
-        name: "terraform init → terraform apply",
-        same_cwd: true,
-        match_src: |p| p.primary_bin == "terraform" && sub(p) == "init",
-        match_dst: |p| p.primary_bin == "terraform" && sub(p) == "apply",
-    },
-    PrecedenceRule {
-        name: "git fetch → git merge/pull",
-        same_cwd: true,
-        match_src: |p| p.primary_bin == "git" && sub(p) == "fetch",
-        match_dst: |p| p.primary_bin == "git" && matches!(sub(p), "merge" | "pull"),
-    },
-    PrecedenceRule {
-        name: "npm install/ci → npm test/build",
-        same_cwd: true,
-        match_src: |p| {
-            matches!(p.primary_bin.as_str(), "npm" | "pnpm" | "yarn")
-                && matches!(sub(p), "ci" | "install")
-        },
-        match_dst: |p| {
-            matches!(p.primary_bin.as_str(), "npm" | "pnpm" | "yarn")
-                && (sub(p) == "test"
-                    || (sub(p) == "run" && matches!(npm_script(p), "build" | "dist")))
-        },
-    },
-    PrecedenceRule {
-        name: "cargo build → cargo test",
-        same_cwd: true,
-        match_src: |p| p.primary_bin == "cargo" && sub(p) == "build",
-        match_dst: |p| p.primary_bin == "cargo" && sub(p) == "test",
-    },
-];
+mod precedence;
+use precedence::PRECEDENCE_RULES;
 
 #[derive(Debug, Clone)]
 pub struct ExecutionGraph {
@@ -286,7 +211,7 @@ use planning::{build_nodes, exclusion_edge, precedence_edge};
 #[cfg(feature = "bench-internals")]
 #[doc(hidden)]
 pub mod bench {
-    pub use super::planning::PrecedenceRule;
+    pub use super::precedence::PrecedenceRule;
     pub const RULES: &[PrecedenceRule] = super::PRECEDENCE_RULES;
     pub use super::planning::{
         build_nodes, exclusion_edge, materialize_precedence, precedence_edge, precedence_reason,
@@ -295,14 +220,6 @@ pub mod bench {
 
 mod planning {
     use super::*;
-
-    #[derive(Clone, Copy)]
-    pub struct PrecedenceRule {
-        pub name: &'static str,
-        pub same_cwd: bool,
-        pub match_src: fn(&ParsedCommand) -> bool,
-        pub match_dst: fn(&ParsedCommand) -> bool,
-    }
 
     pub fn build_nodes(
         commands: &[String],
