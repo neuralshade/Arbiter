@@ -202,9 +202,7 @@ pub mod bench {
     pub use super::precedence::PrecedenceRule;
     pub const RULES: &[PrecedenceRule] = super::PRECEDENCE_RULES;
     pub use super::planning::{build_edges, build_nodes, materialize_precedence};
-    pub use super::reference::{
-        build_graph_all_pairs, exclusion_edge, precedence_edge, precedence_reason,
-    };
+    pub use super::reference::build_graph_all_pairs;
 }
 
 pub fn format_plan(graph: &ExecutionGraph) -> Result<String, String> {

@@ -26,11 +26,11 @@ pub fn build_graph_all_pairs(
     Ok(ExecutionGraph::new(nodes, edges))
 }
 
-pub fn precedence_edge(a: &JobNode, b: &JobNode) -> Option<Edge> {
+fn precedence_edge(a: &JobNode, b: &JobNode) -> Option<Edge> {
     precedence_reason(a, b).map(|reason| materialize_precedence(a, b, reason))
 }
 
-pub fn precedence_reason(a: &JobNode, b: &JobNode) -> Option<&'static str> {
+fn precedence_reason(a: &JobNode, b: &JobNode) -> Option<&'static str> {
     for rule in PRECEDENCE_RULES {
         if rule.same_cwd && a.cwd != b.cwd {
             continue;
@@ -43,7 +43,7 @@ pub fn precedence_reason(a: &JobNode, b: &JobNode) -> Option<&'static str> {
     None
 }
 
-pub fn exclusion_edge(
+fn exclusion_edge(
     a: &JobNode,
     b: &JobNode,
     resource_overrides: Option<&HashMap<String, ResourceSpec>>,

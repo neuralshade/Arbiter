@@ -22,16 +22,7 @@ name = "graph_planning"
 harness = false
 
 [[bench]]
-name = "resource_conflicts"
-harness = false
-
-[[bench]]
-name = "precedence"
-harness = false
-required-features = ["bench-internals"]
-
-[[bench]]
-name = "rule_matching"
+name = "graph_construction"
 harness = false
 required-features = ["bench-internals"]
 

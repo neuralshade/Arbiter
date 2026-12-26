@@ -2,15 +2,10 @@
 //! cargo bench --locked --features bench-internals --bench dense_graph -- --repeat 6
 //! Linux RSS figures include allocator overhead. Each row runs in a fresh process.
 
-#[path = "support/indexed.rs"]
-mod indexed;
-#[allow(dead_code)]
-#[path = "support/planning.rs"]
-mod planning;
-mod support;
-use arbiter::graph::bench::build_graph_all_pairs;
-use arbiter::graph::bench::{build_nodes, materialize_precedence, PrecedenceRule, RULES};
-use arbiter::graph::{Actor, Edge, EdgeAction, EdgeKind, ExecutionGraph};
+use arbiter::graph::bench::{
+    build_edges, build_graph_all_pairs, build_nodes, materialize_precedence, PrecedenceRule, RULES,
+};
+use arbiter::graph::{build_graph, Actor, Edge, EdgeAction, EdgeKind, ExecutionGraph};
 use clap::Parser;
 use std::{collections::BTreeMap, num::NonZeroUsize, process::Command, time::Instant};
 
@@ -21,7 +16,7 @@ struct Args {
     #[arg(long, default_value = "6")]
     repeat: NonZeroUsize,
     /// Increase only with enough free memory for the full graph.
-    #[arg(long,default_value_t=1000,value_parser=clap::value_parser!(u32).range(2..=2000))]
+    #[arg(long, default_value_t = 1000, value_parser = clap::value_parser!(u32).range(2..=2000))]
     jobs: u32,
     #[arg(long, hide = true)]
     worker: Option<usize>,
@@ -29,19 +24,15 @@ struct Args {
 
 const CASES: &[(&str, &str)] = &[
     ("precedence", "known"),
-    ("precedence", "lazy"),
-    ("precedence", "carry"),
+    ("precedence", "production"),
     ("resource", "known"),
-    ("resource", "lazy"),
-    ("resource", "carry"),
+    ("resource", "production"),
     ("resource", "original"),
     ("resource4", "known"),
-    ("resource4", "lazy"),
-    ("resource4", "carry"),
+    ("resource4", "production"),
     ("resource4", "original"),
     ("cargo-shared", "known"),
-    ("cargo-shared", "lazy"),
-    ("cargo-shared", "carry"),
+    ("cargo-shared", "production"),
     ("cargo-shared", "original"),
 ];
 const RULE: &str = "cargo build → cargo test";
@@ -74,20 +65,25 @@ fn sample(n: usize, case: &str, method: &str) {
     let mixed = case == "cargo-shared";
     let mandatory = |i: usize, j: usize| precedence || (mixed && i < n / 2 && j >= n / 2);
     let reason = format!("shared resource: {}", keys.join(", "));
-    let commands = if precedence {
-        vec!["true --resources=cpu".to_owned(); n]
-    } else if mixed {
-        (0..n)
-            .map(|i| format!("{} --resources=shared", planning::command(case, i, n)))
-            .collect()
-    } else {
-        let name = match case {
-            "resource" => "dense",
-            "resource4" => "dense4",
-            _ => case,
-        };
-        (0..n).map(|i| planning::command(name, i, n)).collect()
-    };
+    let commands: Vec<_> = (0..n)
+        .map(|i| {
+            let task = if mixed {
+                if i < n / 2 {
+                    "cargo build"
+                } else {
+                    "cargo test"
+                }
+            } else {
+                "true"
+            };
+            let resources = if precedence {
+                "cpu".into()
+            } else {
+                keys.join(",")
+            };
+            format!("{task} --resources={resources}")
+        })
+        .collect();
     // No built-in rule covers all pairs. Keep the normal rule scan and
     // append a synthetic match with the same metadata as the direct case.
     let mut rules = RULES.to_vec();
@@ -108,12 +104,15 @@ fn sample(n: usize, case: &str, method: &str) {
             build_graph_all_pairs(&commands, Some("/tmp"), Some(&env), Actor::Human, None).unwrap(),
             None,
         )
-    } else if matches!(method, "lazy" | "carry") {
-        let nodes = build_nodes(&commands, Some("/tmp"), Some(&env), Actor::Human).unwrap();
-        let conflicts = indexed::Conflicts::discover(&nodes, method == "carry");
-        let matches = indexed::indexed(&nodes, &indexed::prepare_lazy(&nodes, &rules));
-        let edges = conflicts.finish(&nodes, matches);
-        (ExecutionGraph::new(nodes, edges), None)
+    } else if method == "production" {
+        let graph = if precedence {
+            let nodes = build_nodes(&commands, Some("/tmp"), Some(&env), Actor::Human).unwrap();
+            let edges = build_edges(&nodes, None, &rules);
+            ExecutionGraph::new(nodes, edges)
+        } else {
+            build_graph(&commands, Some("/tmp"), Some(&env), Actor::Human, None).unwrap()
+        };
+        (graph, None)
     } else {
         assert_eq!(method, "known");
         let nodes = build_nodes(&commands, Some("/tmp"), Some(&env), Actor::Human).unwrap();
