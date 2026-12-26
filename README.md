@@ -11,7 +11,9 @@ curl -fsSL https://raw.githubusercontent.com/neuralshade/Arbiter/main/install.sh
 
 [GitHub](https://github.com/neuralshade/Arbiter) · [Contato (Issues)](https://github.com/neuralshade/Arbiter/issues) · [Licença MIT](LICENSE)
 
-## Benchmarks
+## Benchmarks comparativos
+
+Os tempos abaixo foram publicados antes da migração para Rust. O [site](site/index.html) traz medições posteriores em Rust com o perfil `release`.
 
 Comparação em tempo real entre execução sequencial (`./script.sh`), paralelismo ingênuo (`xargs -P16`) e o **Arbiter**, em testes rodados em sequência isolada. Escala normalizada por cenário — menor é melhor.
 
@@ -70,6 +72,40 @@ PLAN · 4 commands · 3 simultaneous, 1 waiting
 - **Fallback `generic`:** 10 scripts desconhecidos sem anotação protegidos em `0.47 s` (`10/10` intactos).
 - **Inferência automática:** 2.000 comandos sem `--resources` separaram 1.950 livres e serializaram só os 50 de `shared.log`.
 - **Política MCP (agente):** tentativa de paralelizar `dpkg` retornou `CRITICAL_RESOURCE_LOCKED`.
+
+## Benchmarks internos de planejamento
+
+### Construção do grafo
+
+O planejador indexa os comandos por recurso e separa leituras, escritas e recursos que exigem serialização. Cada conflito guarda o destino e o identificador do recurso. Para cada regra de precedência, o planejador procura as origens e só avalia destinos depois da primeira origem encontrada. A mesclagem percorre os pares na ordem de envio e dá prioridade à primeira regra de precedência aplicável. Só as exclusões restantes recebem uma cópia dos nomes dos recursos.
+
+O [benchmark de construção](benches/graph_construction.rs) compara a varredura de todos os pares (`original`) com a implementação usada pela CLI e pelo MCP (`production`). A varredura original é compilada apenas nos testes e com a opção `bench-internals`. Os cenários incluem lotes pequenos, comandos independentes, pares disjuntos, recursos compartilhados e regras de precedência. Para restringir a execução, use por exemplo `--case pairs --jobs 50` após `--`.
+
+```bash
+cargo bench --locked --features bench-internals --bench graph_construction -- --repeat 4 > construction.csv
+```
+
+Cada amostra roda em um processo separado, sem executar os comandos. O benchmark alterna a ordem dos métodos e compara os identificadores, a ordem dos comandos, o mapa de nós e todos os campos das arestas após a medição. O CSV registra o tempo de construção em nanossegundos e, no Linux, o pico de memória residente em KiB.
+
+### Custo de um grafo denso
+
+O [benchmark de grafos densos](benches/dense_graph.rs) inclui a construção direta (`known`), que reserva espaço para os `n(n-1)/2` pares e já conhece o tipo, o motivo e os recursos de cada aresta. Os cenários incluem um ou quatro recursos compartilhados e um lote de comandos `cargo build` seguido de comandos `cargo test`. No cenário só de precedência, uma regra sintética permite comparar a construção direta com o algoritmo de produção sem alterar as regras da aplicação.
+
+```bash
+cargo bench --locked --features bench-internals --bench dense_graph -- --jobs 1000 --repeat 6 > dense.csv
+```
+
+Em grafos completos, o número de arestas cresce quadraticamente. Vários recursos em conflito no mesmo par também aumentam o espaço temporário. Reserve mais de 1 GiB de memória livre para o cenário de 2.000 tarefas com quatro recursos. O CSV inclui a memória residente antes e depois da construção e o pico do processo no Linux.
+
+### Etapas do planejamento
+
+O [benchmark do grafo](benches/graph_planning.rs) mede o custo de cada etapa do planejamento dentro do Arbiter. Os sete cenários usam comandos sintéticos e recursos explícitos, sem executar os comandos nem comparar programas externos.
+
+```bash
+cargo bench --bench graph_planning -- --repeat 3 > graph.csv
+```
+
+O CSV contém uma linha por cenário e repetição, com tempos em microssegundos e pico de memória em KiB no Linux. A formatação do plano inclui uma nova ordenação topológica. A coluna `audit_scan_us` mede apenas a busca das arestas de cada comando.
 
 ## Instalação (desenvolvimento, a partir do código-fonte)
 

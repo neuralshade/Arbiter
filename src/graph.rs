@@ -84,88 +84,12 @@ impl Edge {
     }
 }
 
-struct PrecedenceRule {
-    name: &'static str,
-    same_cwd: bool,
-    match_src: fn(&ParsedCommand) -> bool,
-    match_dst: fn(&ParsedCommand) -> bool,
-}
-
-fn sub(p: &ParsedCommand) -> &str {
-    p.args
-        .iter()
-        .find(|a| !a.starts_with('-'))
-        .map(|s| s.as_str())
-        .unwrap_or("")
-}
-
-fn npm_script(p: &ParsedCommand) -> &str {
-    let non_flags: Vec<&str> = p
-        .args
-        .iter()
-        .filter(|a| !a.starts_with('-'))
-        .map(|s| s.as_str())
-        .collect();
-    non_flags.get(1).copied().unwrap_or("")
-}
-
-const PRECEDENCE_RULES: &[PrecedenceRule] = &[
-    PrecedenceRule {
-        name: "apt update → apt upgrade/install",
-        same_cwd: false,
-        match_src: |p| matches!(p.primary_bin.as_str(), "apt" | "apt-get") && sub(p) == "update",
-        match_dst: |p| {
-            matches!(p.primary_bin.as_str(), "apt" | "apt-get")
-                && matches!(
-                    sub(p),
-                    "upgrade" | "install" | "dist-upgrade" | "full-upgrade"
-                )
-        },
-    },
-    PrecedenceRule {
-        name: "terraform init → terraform plan",
-        same_cwd: true,
-        match_src: |p| p.primary_bin == "terraform" && sub(p) == "init",
-        match_dst: |p| p.primary_bin == "terraform" && sub(p) == "plan",
-    },
-    PrecedenceRule {
-        name: "terraform plan → terraform apply",
-        same_cwd: true,
-        match_src: |p| p.primary_bin == "terraform" && sub(p) == "plan",
-        match_dst: |p| p.primary_bin == "terraform" && sub(p) == "apply",
-    },
-    PrecedenceRule {
-        name: "terraform init → terraform apply",
-        same_cwd: true,
-        match_src: |p| p.primary_bin == "terraform" && sub(p) == "init",
-        match_dst: |p| p.primary_bin == "terraform" && sub(p) == "apply",
-    },
-    PrecedenceRule {
-        name: "git fetch → git merge/pull",
-        same_cwd: true,
-        match_src: |p| p.primary_bin == "git" && sub(p) == "fetch",
-        match_dst: |p| p.primary_bin == "git" && matches!(sub(p), "merge" | "pull"),
-    },
-    PrecedenceRule {
-        name: "npm install/ci → npm test/build",
-        same_cwd: true,
-        match_src: |p| {
-            matches!(p.primary_bin.as_str(), "npm" | "pnpm" | "yarn")
-                && matches!(sub(p), "ci" | "install")
-        },
-        match_dst: |p| {
-            matches!(p.primary_bin.as_str(), "npm" | "pnpm" | "yarn")
-                && (sub(p) == "test"
-                    || (sub(p) == "run" && matches!(npm_script(p), "build" | "dist")))
-        },
-    },
-    PrecedenceRule {
-        name: "cargo build → cargo test",
-        same_cwd: true,
-        match_src: |p| p.primary_bin == "cargo" && sub(p) == "build",
-        match_dst: |p| p.primary_bin == "cargo" && sub(p) == "test",
-    },
-];
+mod conflicts;
+mod planning;
+mod precedence;
+#[cfg(any(test, feature = "bench-internals"))]
+mod reference;
+use precedence::PRECEDENCE_RULES;
 
 #[derive(Debug, Clone)]
 pub struct ExecutionGraph {
@@ -267,115 +191,18 @@ pub fn build_graph(
     actor: Actor,
     resource_overrides: Option<&HashMap<String, ResourceSpec>>,
 ) -> Result<ExecutionGraph, String> {
-    let raw_cwd = match cwd {
-        Some(c) => c.to_string(),
-        None => std::env::current_dir()
-            .map_err(|e| format!("Failed to get cwd: {e}"))?
-            .to_string_lossy()
-            .into_owned(),
-    };
-    let effective_cwd = norm_path_str(Path::new(&raw_cwd));
-
-    let env_snapshot: BTreeMap<String, String> = match base_env {
-        Some(e) => e.clone(),
-        None => std::env::vars().collect(),
-    };
-
-    let mut nodes = Vec::with_capacity(commands.len());
-    for (idx, raw) in commands.iter().enumerate() {
-        let parsed = parse_command(raw)?;
-        let cls = classify_command(&parsed, &effective_cwd);
-        let mut job_env = env_snapshot.clone();
-        for (k, v) in &parsed.env_overrides {
-            job_env.insert(k.clone(), v.clone());
-        }
-        nodes.push(JobNode {
-            id: format!("j{}", idx + 1),
-            index: idx,
-            raw: raw.clone(),
-            parsed,
-            cwd: effective_cwd.clone(),
-            env: job_env,
-            actor,
-            profile: cls.profile,
-            reads: cls.reads,
-            writes: cls.writes,
-            serializes_on: cls.serializes_on,
-            parallel_resources: cls.parallel_resources,
-            display_resources: cls.display_resources,
-        });
-    }
-
-    let mut edges = Vec::new();
-    for i in 0..nodes.len() {
-        for j in (i + 1)..nodes.len() {
-            let a = &nodes[i];
-            let b = &nodes[j];
-
-            // 1. Check precedence rules (A -> B)
-            let mut prec_reason = None;
-            for rule in PRECEDENCE_RULES {
-                if rule.same_cwd && a.cwd != b.cwd {
-                    continue;
-                }
-                if (rule.match_src)(&a.parsed) && (rule.match_dst)(&b.parsed) {
-                    prec_reason = Some(rule.name);
-                    break;
-                }
-            }
-
-            if let Some(reason) = prec_reason {
-                edges.push(Edge {
-                    src: a.id.clone(),
-                    dst: b.id.clone(),
-                    kind: EdgeKind::Precedence,
-                    reason: reason.to_string(),
-                    shared_resources: Vec::new(),
-                    overridable: false,
-                    resolved_action: Some(EdgeAction::Serial),
-                    decided_by: None,
-                    decision_reason: None,
-                });
-                continue;
-            }
-
-            // 2. Check exclusion (shared serialized resources or read/write conflicts)
-            let mut conflict_set = BTreeSet::new();
-            for r in a.serializes_on.intersection(&b.serializes_on) {
-                conflict_set.insert(r.clone());
-            }
-            for r in a.writes.intersection(&b.writes) {
-                conflict_set.insert(r.clone());
-            }
-            for r in a.writes.intersection(&b.reads) {
-                conflict_set.insert(r.clone());
-            }
-            for r in a.reads.intersection(&b.writes) {
-                conflict_set.insert(r.clone());
-            }
-
-            let conflict_res: Vec<String> = conflict_set
-                .into_iter()
-                .filter(|r| !is_parallel_resource(r, resource_overrides))
-                .collect();
-
-            if !conflict_res.is_empty() {
-                edges.push(Edge {
-                    src: a.id.clone(),
-                    dst: b.id.clone(),
-                    kind: EdgeKind::Exclusion,
-                    reason: format!("shared resource: {}", conflict_res.join(", ")),
-                    shared_resources: conflict_res,
-                    overridable: true,
-                    resolved_action: None,
-                    decided_by: None,
-                    decision_reason: None,
-                });
-            }
-        }
-    }
-
+    let nodes = planning::build_nodes(commands, cwd, base_env, actor)?;
+    let edges = planning::build_edges(&nodes, resource_overrides, PRECEDENCE_RULES);
     Ok(ExecutionGraph::new(nodes, edges))
+}
+
+#[cfg(feature = "bench-internals")]
+#[doc(hidden)]
+pub mod bench {
+    pub use super::precedence::PrecedenceRule;
+    pub const RULES: &[PrecedenceRule] = super::PRECEDENCE_RULES;
+    pub use super::planning::{build_edges, build_nodes, materialize_precedence};
+    pub use super::reference::build_graph_all_pairs;
 }
 
 pub fn format_plan(graph: &ExecutionGraph) -> Result<String, String> {
@@ -478,3 +305,6 @@ pub fn format_plan(graph: &ExecutionGraph) -> Result<String, String> {
 
     Ok(lines.join("\n"))
 }
+
+#[cfg(test)]
+mod tests;

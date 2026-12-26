@@ -17,6 +17,23 @@ path = "src/main.rs"
 name = "arbiter-mcp"
 path = "src/bin/arbiter_mcp.rs"
 
+[[bench]]
+name = "graph_planning"
+harness = false
+
+[[bench]]
+name = "graph_construction"
+harness = false
+required-features = ["bench-internals"]
+
+[[bench]]
+name = "dense_graph"
+harness = false
+required-features = ["bench-internals"]
+
+[features]
+bench-internals = []
+
 [dependencies]
 chrono = { version = "0.4", features = ["clock"] }
 clap = { version = "4", features = ["derive"] }
