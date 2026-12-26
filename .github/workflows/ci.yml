@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -10,7 +11,23 @@ jobs:
   rust:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout fetches by commit SHA, which fails on this
+      # SHA-256 repository ("couldn't find remote ref"). Clone the
+      # branch by name instead. For pull requests, clone the head
+      # branch from the head repository (handles forks).
+      - name: Checkout
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git clone --depth 1 --branch "$HEAD_REF" "https://github.com/${HEAD_REPO}.git" .
+          else
+            git clone --depth 1 --branch "$REF_NAME" "https://github.com/${REPOSITORY}.git" .
+          fi
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
